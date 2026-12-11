@@ -1,11 +1,17 @@
 name: CI
 
-# The engine's tests and lints on every push and pull request, on Linux
-# only. This fork builds Android only: the phone build is mobile.yml, and
-# the desktop bundles are built by release.yml, on a tag; see that file.
-# The window crate (concat) is neither linted nor tested here - it is
-# desktop-only UI, and reading its generated code cost more than every
-# other step in this file combined.
+# Two-speed CI on Linux only. This fork builds Android only: the phone
+# build is mobile.yml, and the desktop bundles are built by
+# release.yml, on a tag; see that file. The window crate (concat) is
+# neither linted nor tested here - it is desktop-only UI, and reading
+# its generated code cost more than every other step in this file.
+#
+# Speed split: pushes and pull requests run `checks` (fmt/locales/
+# models) and `quick` (clippy + lib tests for the core crates) and
+# nothing else - minutes, not the better part of an hour. The full
+# engine suite (workspace clippy/test build, corpus, doc tests) runs
+# only where it gates something: release.yml's call on a tag, and
+# manual dispatches.
 #
 # Every action is pinned to a commit, with the tag it was in a comment
 # beside it: a tag can be moved to other code after a run has trusted it,
@@ -68,8 +74,70 @@ jobs:
       - run: python3 scripts/models.py --check
         if: ${{ !cancelled() }}
 
+  # The push/pull-request job: clippy and unit tests for the crates
+  # this fork actually ships (core, doc, text, api, mcp), warm-cached.
+  # Everything slower lives in `engine` below, release-gated.
+  quick:
+    name: Core compile, lint and unit tests
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ORT_VERSION: 1.28.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The pinned toolchain
+        id: toolchain
+        run: echo "channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' src/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (v1), 2026-10-09
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src
+          cache-on-failure: true
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libclang-dev cmake
+      - name: FFmpeg development libraries
+        run: |
+          set -euo pipefail
+          scripts/ci/fetch.sh ffmpeg-linux64 ffmpeg.tar.xz
+          mkdir -p ffmpeg-dev
+          tar -xf ffmpeg.tar.xz -C ffmpeg-dev --strip-components=1
+          echo "FFMPEG_DIR=$PWD/ffmpeg-dev" >> "$GITHUB_ENV"
+      - name: ONNX Runtime
+        run: |
+          set -euo pipefail
+          stem="onnxruntime-linux-x64-$ORT_VERSION"
+          scripts/ci/onnxruntime.sh linux-x64
+          test -f "$stem/lib/libonnxruntime.so.$ORT_VERSION"
+          ln -sf "libonnxruntime.so.$ORT_VERSION" "$stem/lib/libonnxruntime.so"
+          {
+            echo "ORT_LIB_LOCATION=$PWD/$stem/lib"
+            echo "ORT_PREFER_DYNAMIC_LINK=1"
+            echo "LD_LIBRARY_PATH=$PWD/ffmpeg-dev/lib:$PWD/$stem/lib"
+          } >> "$GITHUB_ENV"
+      - name: Clippy (core crates)
+        timeout-minutes: 15
+        working-directory: src
+        run: |
+          set -o pipefail
+          cargo clippy -p concat-core -p concat-doc -p concat-text -p concat-api -p concat-mcp --all-targets -- -D warnings 2>&1 | tee clippy.log
+      - name: Unit tests (core crates)
+        timeout-minutes: 10
+        working-directory: src
+        run: |
+          set -o pipefail
+          CARGO_PROFILE_DEV_DEBUG=0 cargo test -p concat-core -p concat-doc -p concat-mcp --lib 2>&1 | tee test-quick.log
+
   engine:
     name: Engine tests and lints
+    # Release-gated full suite (see the top of this file): a tag's
+    # workflow_call and manual dispatches only.
+    if: github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     # The steps that can run long have timeouts of their own, so a stuck
     # step is named by its own timeout; this is for a job stuck anywhere

@@ -95,6 +95,9 @@ env:
 jobs:
   android:
     name: Android ${{ matrix.abi }}
+    # Pushes/PRs build only the arm64 APK that ships; the x86_64 leg
+    # exists for the emulator smokes and runs on releases/dispatches.
+    if: matrix.ship || github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # The app is android-native/: Kotlin and Jetpack Compose over the engine
@@ -407,6 +410,8 @@ jobs:
   # tested at all.
   android-smoke:
     name: Android smoke (API ${{ matrix.api }})
+    # Emulator smokes gate releases and manual runs, not every push.
+    if: github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch'
     needs: android
     runs-on: ubuntu-24.04
     timeout-minutes: 45
