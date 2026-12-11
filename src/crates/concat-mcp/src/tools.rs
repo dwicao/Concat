@@ -412,7 +412,7 @@ pub fn catalogue() -> Vec<Tool> {
         Tool {
             name: "clip_motion",
             title: "Animate a clip in, out and in a loop",
-            description: "Sets a clip's animations: `motion` is {in: {kind, seconds}, out: {kind, seconds}, loop: {kind, seconds, amount}}, any part left out is taken off, and `motion: null` removes them all. `kind` for in/out is one of fade, slide-left, slide-right, slide-up, slide-down, zoom-in, zoom-out, pop, drop, rise, spin, flip, swing, squash (what `animations_list` returns); a loop's kind is pulse, heartbeat, float, wiggle, sway, jitter, spin, flicker or breathe, a lap taking `seconds` at `amount` (1 as designed). Works on video, stills, titles and shapes alike, and plays under the clip's keyframes. `timeline_read` shows it as the clip's `motion`.",
+            description: "Sets a clip's animations: `motion` is {in: {kind, seconds}, out: {kind, seconds}, loop: {kind, seconds, amount}}, any part left out is taken off, and `motion: null` removes them all. `kind` for in/out is one of fade, slide-left, slide-right, slide-up, slide-down, zoom-in, zoom-out, pop, drop, rise, spin, flip, swing, squash, roll-in, bounce-in, shake-in (what `animations_list` returns); a loop's kind is pulse, heartbeat, float, wiggle, sway, jitter, spin, flicker, breathe, kenburns or glitch, a lap taking `seconds` at `amount` (1 as designed). Works on video, stills, titles and shapes alike, and plays under the clip's keyframes. `timeline_read` shows it as the clip's `motion`.",
             read_only: false,
             destructive: false,
             idempotent: true,
@@ -654,7 +654,7 @@ pub fn catalogue() -> Vec<Tool> {
         Tool {
             name: "animations_list",
             title: "List animations",
-            description: "Every animation this Concat can play on a clip, so one can be built correctly without guessing names: the entrance/exit moves for `clip_motion`'s `in` and `out` (fade, slides, zooms, pop, drop, rise, spin, flip, swing, squash - each with what it does), the whole-clip loops for its `loop` (pulse, heartbeat, float, wiggle, sway, jitter, spin, flicker, breathe), and the word-by-word caption motions. Transitions are effect packages: `effects_list` with kind \"transition\" lists those, and `transition_add` places one.",
+            description: "Every animation this Concat can play on a clip, so one can be built correctly without guessing names: the entrance/exit moves for `clip_motion`'s `in` and `out` (fade, slides, zooms, pop, drop, rise, spin, flip, swing, squash, roll-in, bounce-in, shake-in - each with what it does), the whole-clip loops for its `loop` (pulse, heartbeat, float, wiggle, sway, jitter, spin, flicker, breathe, kenburns, glitch), and the word-by-word caption motions. Transitions are effect packages: `effects_list` with kind \"transition\" lists those, and `transition_add` places one.",
             read_only: true,
             destructive: false,
             idempotent: true,

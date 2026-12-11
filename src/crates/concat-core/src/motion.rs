@@ -48,11 +48,20 @@ pub enum Move {
     Swing,
     /// Squashed flat and wide, springing back to shape.
     Squash,
+    /// Rolls in from the right like a wheel, turns a whole turn home;
+    /// rolls out to the left the same way.
+    RollIn,
+    /// Springs up from a small drop above its place with a bounce,
+    /// overshooting its size on the way in.
+    BounceIn,
+    /// Arrives shaking, the shake dying out as it settles; shakes
+    /// itself apart on the way out. The emphasis entrance.
+    ShakeIn,
 }
 
 impl Move {
     /// Every move, in the order the picker lists them.
-    pub const ALL: [Move; 14] = [
+    pub const ALL: [Move; 17] = [
         Move::Fade,
         Move::SlideLeft,
         Move::SlideRight,
@@ -67,6 +76,9 @@ impl Move {
         Move::Flip,
         Move::Swing,
         Move::Squash,
+        Move::RollIn,
+        Move::BounceIn,
+        Move::ShakeIn,
     ];
 
     /// The move's name in documents and the API.
@@ -86,6 +98,9 @@ impl Move {
             Move::Flip => "flip",
             Move::Swing => "swing",
             Move::Squash => "squash",
+            Move::RollIn => "roll-in",
+            Move::BounceIn => "bounce-in",
+            Move::ShakeIn => "shake-in",
         }
     }
 
@@ -169,6 +184,30 @@ impl Move {
                     pose.stretch_y = 1.0 - gone;
                 }
             }
+            Move::RollIn => {
+                pose.dx = -travel;
+                pose.rotation = travel * 360.0;
+                pose.opacity = 1.0 - travel.abs().powi(2) * 0.5;
+            }
+            Move::BounceIn => {
+                if s < 0.0 {
+                    let p = 1.0 - gone;
+                    pose.scale = back_out(p).max(0.0);
+                    pose.dy = -(1.0 - bounce_out(p)) * 0.3;
+                    pose.opacity = (p * 5.0).min(1.0);
+                } else {
+                    pose.scale = 1.0 - back_in(gone);
+                    pose.dy = gone * gone * 0.2;
+                    pose.opacity = ((1.0 - gone) * 5.0).min(1.0);
+                }
+            }
+            Move::ShakeIn => {
+                let step = ((s + 1.0) * 14.0).floor();
+                pose.dx = 0.035 * gone * (unit(step, 11) * 2.0 - 1.0);
+                pose.dy = 0.025 * gone * (unit(step, 12) * 2.0 - 1.0);
+                pose.rotation = 2.5 * gone * (unit(step, 13) * 2.0 - 1.0);
+                pose.opacity = 1.0 - gone * 0.4;
+            }
         }
         pose
     }
@@ -195,11 +234,18 @@ pub enum Cycle {
     Flicker,
     /// Fades a little and back, slowly.
     Breathe,
+    /// The slow documentary drift: eases in toward the picture and
+    /// back out over one lap, with a slight travel. For stills and
+    /// backgrounds held a while.
+    KenBurns,
+    /// Steps sideways in bursts with the odd dip in brightness:
+    /// signal interference, in jumps rather than noise.
+    Glitch,
 }
 
 impl Cycle {
     /// Every loop, in the order the picker lists them.
-    pub const ALL: [Cycle; 9] = [
+    pub const ALL: [Cycle; 11] = [
         Cycle::Pulse,
         Cycle::Heartbeat,
         Cycle::Float,
@@ -209,6 +255,8 @@ impl Cycle {
         Cycle::Spin,
         Cycle::Flicker,
         Cycle::Breathe,
+        Cycle::KenBurns,
+        Cycle::Glitch,
     ];
 
     /// The loop's name in documents and the API.
@@ -223,6 +271,8 @@ impl Cycle {
             Cycle::Spin => "spin",
             Cycle::Flicker => "flicker",
             Cycle::Breathe => "breathe",
+            Cycle::KenBurns => "kenburns",
+            Cycle::Glitch => "glitch",
         }
     }
 
@@ -270,6 +320,20 @@ impl Cycle {
             }
             Cycle::Breathe => {
                 pose.opacity = (1.0 - 0.35 * a * (0.5 - 0.5 * turn.cos())).clamp(0.0, 1.0);
+            }
+            Cycle::KenBurns => {
+                pose.scale = 1.0 + 0.10 * a * (0.5 - 0.5 * turn.cos());
+                pose.dy = -0.015 * a * turn.sin();
+            }
+            Cycle::Glitch => {
+                let step = (phase * 8.0).floor();
+                if unit(step, 21) > 0.55 {
+                    pose.dx = 0.02 * a * (unit(step, 22) * 2.0 - 1.0);
+                    pose.dy = 0.012 * a * (unit(step, 23) * 2.0 - 1.0);
+                }
+                if unit(step, 24) > 0.8 {
+                    pose.opacity = (1.0 - 0.5 * a).clamp(0.0, 1.0);
+                }
             }
         }
         pose
@@ -527,10 +591,10 @@ mod tests {
 
     #[test]
     fn a_loop_comes_back_to_where_it_began() {
-        // Jitter and Flicker are random steps by design, not laps.
+        // Jitter, Flicker and Glitch are random steps by design, not laps.
         for kind in Cycle::ALL
             .into_iter()
-            .filter(|kind| !matches!(kind, Cycle::Jitter | Cycle::Flicker))
+            .filter(|kind| !matches!(kind, Cycle::Jitter | Cycle::Flicker | Cycle::Glitch))
         {
             let a = kind.pose(0.0, 1.0);
             let b = kind.pose(3.0, 1.0);
@@ -569,6 +633,31 @@ mod tests {
         ));
         assert!((clip.opacity_at(Rational::from_int(4)) - 1.0).abs() < 1e-6);
         assert!((clip.opacity_at(Rational::new(11, 2)) - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn roll_bounce_and_shake_arrive_like_their_names() {
+        // Roll-in starts a frame to the right, a full turn behind.
+        let start = Move::RollIn.pose(-1.0);
+        assert!(
+            close(start.dx, 1.0) && close(start.rotation, -360.0),
+            "{start:?}"
+        );
+        // Bounce-in starts above its place, small, and settles to rest.
+        let start = Move::BounceIn.pose(-1.0);
+        assert!(start.dy < -0.29 && start.scale < 0.05, "{start:?}");
+        assert_eq!(Move::BounceIn.pose(0.0), Pose::REST);
+        // Shake-in is displaced while arriving, exactly at rest at 0,
+        // and displaced again leaving.
+        assert_eq!(Move::ShakeIn.pose(0.0), Pose::REST);
+        let mid = Move::ShakeIn.pose(-0.5);
+        assert!(
+            mid.dx != 0.0 || mid.dy != 0.0 || mid.rotation != 0.0,
+            "{mid:?}"
+        );
+        // Ken Burns eases in by a tenth at the half lap and returns.
+        assert!(close(Cycle::KenBurns.pose(0.5, 1.0).scale, 1.10));
+        assert!(close(Cycle::KenBurns.pose(2.0, 1.0).scale, 1.0));
     }
 
     #[test]
