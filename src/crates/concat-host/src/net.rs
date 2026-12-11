@@ -162,7 +162,9 @@ pub fn get(
     prepare: &dyn Fn(ureq::Request) -> ureq::Request,
 ) -> Result<ureq::Response, Box<Failure>> {
     through(url, &|route| {
-        prepare(agent(route, connect, read, trust).get(url)).call()
+        prepare(agent(route, connect, read, trust).get(url))
+            .call()
+            .map_err(Box::new)
     })
 }
 
@@ -181,20 +183,25 @@ pub fn post_json(
         prepare(agent(route, connect, read, trust).post(url))
             .set("Content-Type", "application/json")
             .send_string(body)
+            .map_err(Box::new)
     })
 }
+
+/// One attempt at `send`: the response, or the attempt's error boxed
+/// (ureq's error is wide; `through` wraps it in a `Failure` anyway).
+type Sent = Result<ureq::Response, Box<ureq::Error>>;
 
 /// `send` through the proxy named for `url`, and directly when there is
 /// none or it cannot carry the request.
 fn through(
     url: &str,
-    send: &dyn Fn(Option<&Route>) -> Result<ureq::Response, ureq::Error>,
+    send: &dyn Fn(Option<&Route>) -> Sent,
 ) -> Result<ureq::Response, Box<Failure>> {
     let send = |route: Option<&Route>| {
         send(route).map_err(|error| {
             let cause = classify(&error, route.is_some());
             Box::new(Failure {
-                error,
+                error: *error,
                 cause,
                 proxy: route.map(|route| route.shown.clone()),
             })

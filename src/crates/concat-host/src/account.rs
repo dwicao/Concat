@@ -1040,9 +1040,15 @@ mod tests {
         let (store, _folder) = store();
         store.save("first").expect("kept");
         store.save("second").expect("kept again");
+        // Where `Store` has only the File variant (Linux) a plain let
+        // is the whole pattern; where the System store also exists the
+        // let-else guards it.
+        #[cfg(any(target_os = "macos", windows))]
         let Store::File(path) = &store else {
             panic!("a file store");
         };
+        #[cfg(not(any(target_os = "macos", windows)))]
+        let Store::File(path) = &store;
         let mode = std::fs::metadata(path)
             .expect("the file")
             .permissions()
