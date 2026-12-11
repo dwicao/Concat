@@ -79,10 +79,10 @@ mod inspector;
 mod keyboard;
 mod keyframes;
 mod menus;
-mod paste_settings;
 #[cfg(test)]
 mod merge_words_tests;
 mod monitor;
+mod paste_settings;
 mod placing;
 mod project_files;
 mod publish;
