@@ -57,11 +57,14 @@ pub enum Move {
     /// Arrives shaking, the shake dying out as it settles; shakes
     /// itself apart on the way out. The emphasis entrance.
     ShakeIn,
+    /// Grows from a vertical line at its centre to full width - the
+    /// expand reveal titles and lower thirds open with.
+    ExpandIn,
 }
 
 impl Move {
     /// Every move, in the order the picker lists them.
-    pub const ALL: [Move; 17] = [
+    pub const ALL: [Move; 18] = [
         Move::Fade,
         Move::SlideLeft,
         Move::SlideRight,
@@ -79,6 +82,7 @@ impl Move {
         Move::RollIn,
         Move::BounceIn,
         Move::ShakeIn,
+        Move::ExpandIn,
     ];
 
     /// The move's name in documents and the API.
@@ -101,6 +105,7 @@ impl Move {
             Move::RollIn => "roll-in",
             Move::BounceIn => "bounce-in",
             Move::ShakeIn => "shake-in",
+            Move::ExpandIn => "expand-in",
         }
     }
 
@@ -208,6 +213,10 @@ impl Move {
                 pose.rotation = 2.5 * gone * (unit(step, 13) * 2.0 - 1.0);
                 pose.opacity = 1.0 - gone * 0.4;
             }
+            Move::ExpandIn => {
+                pose.stretch_x = (1.0 - gone).max(0.0);
+                pose.opacity = 1.0 - gone * 0.4;
+            }
         }
         pose
     }
@@ -241,11 +250,17 @@ pub enum Cycle {
     /// Steps sideways in bursts with the odd dip in brightness:
     /// signal interference, in jumps rather than noise.
     Glitch,
+    /// A quick bright breathing: a small scale swell and a shimmer
+    /// in opacity, three times a lap. For emphasis held on screen.
+    Shimmer,
+    /// Scrolls steadily across and wraps at the lap's end - the
+    /// news ticker and credits crawl.
+    Ticker,
 }
 
 impl Cycle {
     /// Every loop, in the order the picker lists them.
-    pub const ALL: [Cycle; 11] = [
+    pub const ALL: [Cycle; 13] = [
         Cycle::Pulse,
         Cycle::Heartbeat,
         Cycle::Float,
@@ -257,6 +272,8 @@ impl Cycle {
         Cycle::Breathe,
         Cycle::KenBurns,
         Cycle::Glitch,
+        Cycle::Shimmer,
+        Cycle::Ticker,
     ];
 
     /// The loop's name in documents and the API.
@@ -273,6 +290,8 @@ impl Cycle {
             Cycle::Breathe => "breathe",
             Cycle::KenBurns => "kenburns",
             Cycle::Glitch => "glitch",
+            Cycle::Shimmer => "shimmer",
+            Cycle::Ticker => "ticker",
         }
     }
 
@@ -334,6 +353,17 @@ impl Cycle {
                 if unit(step, 24) > 0.8 {
                     pose.opacity = (1.0 - 0.5 * a).clamp(0.0, 1.0);
                 }
+            }
+            Cycle::Shimmer => {
+                let wave = (turn * 3.0).sin();
+                pose.scale = 1.0 + 0.02 * a * wave;
+                pose.opacity = (1.0 - 0.12 * a * (0.5 - 0.5 * (turn * 3.0).cos())).clamp(0.0, 1.0);
+            }
+            Cycle::Ticker => {
+                // Steady travel across, wrapping at each lap: the cut
+                // back is the ticker's own loop point.
+                let frac = phase - phase.floor();
+                pose.dx = (0.5 - frac) * 1.2 * a;
             }
         }
         pose

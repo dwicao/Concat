@@ -83,6 +83,8 @@ pub enum Action {
     Animations,
     /// `export.status` for any job, until it ends or the time is up.
     JobWait,
+    /// `media.peaks` read as silent ranges at/above a threshold.
+    Silences,
     /// `preview.frame`, as an image.
     PreviewFrame,
 }
@@ -412,7 +414,7 @@ pub fn catalogue() -> Vec<Tool> {
         Tool {
             name: "clip_motion",
             title: "Animate a clip in, out and in a loop",
-            description: "Sets a clip's animations: `motion` is {in: {kind, seconds}, out: {kind, seconds}, loop: {kind, seconds, amount}}, any part left out is taken off, and `motion: null` removes them all. `kind` for in/out is one of fade, slide-left, slide-right, slide-up, slide-down, zoom-in, zoom-out, pop, drop, rise, spin, flip, swing, squash, roll-in, bounce-in, shake-in (what `animations_list` returns); a loop's kind is pulse, heartbeat, float, wiggle, sway, jitter, spin, flicker, breathe, kenburns or glitch, a lap taking `seconds` at `amount` (1 as designed). Works on video, stills, titles and shapes alike, and plays under the clip's keyframes. `timeline_read` shows it as the clip's `motion`.",
+            description: "Sets a clip's animations: `motion` is {in: {kind, seconds}, out: {kind, seconds}, loop: {kind, seconds, amount}}, any part left out is taken off, and `motion: null` removes them all. `kind` for in/out is one of fade, slide-left, slide-right, slide-up, slide-down, zoom-in, zoom-out, pop, drop, rise, spin, flip, swing, squash, roll-in, bounce-in, shake-in, expand-in (what `animations_list` returns); a loop's kind is pulse, heartbeat, float, wiggle, sway, jitter, spin, flicker, breathe, kenburns, glitch, shimmer or ticker, a lap taking `seconds` at `amount` (1 as designed). Works on video, stills, titles and shapes alike, and plays under the clip's keyframes. `timeline_read` shows it as the clip's `motion`.",
             read_only: false,
             destructive: false,
             idempotent: true,
@@ -654,7 +656,7 @@ pub fn catalogue() -> Vec<Tool> {
         Tool {
             name: "animations_list",
             title: "List animations",
-            description: "Every animation this Concat can play on a clip, so one can be built correctly without guessing names: the entrance/exit moves for `clip_motion`'s `in` and `out` (fade, slides, zooms, pop, drop, rise, spin, flip, swing, squash, roll-in, bounce-in, shake-in - each with what it does), the whole-clip loops for its `loop` (pulse, heartbeat, float, wiggle, sway, jitter, spin, flicker, breathe, kenburns, glitch), and the word-by-word caption motions. Transitions are effect packages: `effects_list` with kind \"transition\" lists those, and `transition_add` places one.",
+            description: "Every animation this Concat can play on a clip, so one can be built correctly without guessing names: the entrance/exit moves for `clip_motion`'s `in` and `out` (fade, slides, zooms, pop, drop, rise, spin, flip, swing, squash, roll-in, bounce-in, shake-in, expand-in - each with what it does), the whole-clip loops for its `loop` (pulse, heartbeat, float, wiggle, sway, jitter, spin, flicker, breathe, kenburns, glitch, shimmer, ticker), and the word-by-word caption motions. Transitions are effect packages: `effects_list` with kind \"transition\" lists those, and `transition_add` places one.",
             read_only: true,
             destructive: false,
             idempotent: true,
@@ -905,6 +907,15 @@ pub fn catalogue() -> Vec<Tool> {
         )
         .reading(),
         Tool {
+            name: "media_silence_ranges",
+            title: "Find a file's silences",
+            description: "Where a media file's sound is silent: reads its loudness outline (`media_peaks` underneath) and returns the ranges whose level stays at or below `threshold` (0-1 of full scale, 0.02 when absent) for at least `minSilence` seconds (0.4 when absent), as {start, end} seconds in file time. `file` is a video or audio file; `perSecond` slices a second (20 when absent) and `stream` picks a sound stream. This is the detection half of silence/filler cleanup: split the speech clip at the ranges' boundaries and remove the silent parts with `clips_split` + `clips_remove` (ripple) to tighten pauses.",
+            read_only: true,
+            destructive: false,
+            idempotent: true,
+            action: Action::Silences,
+        },
+        Tool {
             name: "preview_frame",
             title: "Preview a frame",
             description: "Renders the true composited frame at `time` seconds on an open project's timeline and returns it as an image to look at - titles, effects and transforms included. Without `width` and `height` it fits within 1280 pixels; give both for another size (8192 at most). With `output` (a .png path) it is written there instead, replacing any file already at that path.",
@@ -1065,6 +1076,21 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
             "properties": {},
             "additionalProperties": false,
         })),
+        Action::Silences => Some(json!({
+            "type": "object",
+            "properties": {
+                "file": { "type": "string", "description": "The video or audio file to listen to." },
+                "threshold": { "type": "number", "minimum": 0.0, "maximum": 1.0, "default": 0.02,
+                    "description": "At or below this fraction of full scale a slice counts as silent." },
+                "minSilence": { "type": "number", "minimum": 0.0, "default": 0.4,
+                    "description": "Shortest silence kept, in seconds." },
+                "perSecond": { "type": "number", "minimum": 1.0, "default": 20,
+                    "description": "Loudness slices a second, as media_peaks." },
+                "stream": { "type": "integer", "minimum": 0,
+                    "description": "Which of its sound streams, by index; the first when absent." },
+            },
+            "required": ["file"],
+        })),
         Action::Mask => patch_schema(
             schemas,
             "masks",
@@ -1188,6 +1214,7 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
         }
         Action::ExportWait => export_wait(arguments, backend, context.cancelled, context.progress),
         Action::JobWait => job_wait(arguments, backend, context.cancelled, context.progress),
+        Action::Silences => silences(arguments, backend),
         Action::PreviewFrame => preview(arguments, backend),
         Action::Animations => Ok(Outcome::json(animations())),
         Action::Mask => {
@@ -1248,6 +1275,103 @@ fn patch_only(mut arguments: Value, field: &str) -> Result<Request, ApiError> {
         "updateClip",
         json!({ "path": path, "clipId": clip, "patch": { field: value } }),
     )
+}
+
+/// `media_silence_ranges`: `media.peaks` read as silent ranges. The
+/// peaks request is the tool's arguments minus `threshold` and
+/// `minSilence`, which are this tool's own reading of the outline.
+fn silences(arguments: Value, backend: &mut dyn Backend) -> Result<Outcome, ApiError> {
+    let (request, threshold, min_silence) = silences_request(arguments)?;
+    let peaks = backend.call(request)?;
+    let number = |key: &str| peaks.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+    let per_second = {
+        let v = number("perSecond");
+        if v > 0.0 { v } else { 20.0 }
+    };
+    let slice = |key: &str| -> Vec<f64> {
+        peaks
+            .get(key)
+            .and_then(Value::as_array)
+            .map(|values| values.iter().map(|v| v.as_f64().unwrap_or(0.0)).collect())
+            .unwrap_or_default()
+    };
+    let ranges = silence_ranges(
+        &slice("min"),
+        &slice("max"),
+        per_second,
+        threshold,
+        min_silence,
+    );
+    let round3 = |v: f64| (v * 1000.0).round() / 1000.0;
+    Ok(Outcome::json(json!({
+        "ranges": ranges
+            .iter()
+            .map(|(a, b)| json!({ "start": round3(*a), "end": round3(*b) }))
+            .collect::<Vec<_>>(),
+        "threshold": threshold,
+        "minSilence": min_silence,
+        "perSecond": per_second,
+    })))
+}
+
+/// A silences call split into the peaks request and its own knobs.
+fn silences_request(mut arguments: Value) -> Result<(Request, f64, f64), ApiError> {
+    let invalid = |why: &str| ApiError::invalid(format!("invalid arguments: {why}"));
+    let fields = arguments
+        .as_object_mut()
+        .ok_or_else(|| invalid("the arguments are an object"))?;
+    let number =
+        |fields: &mut Map<String, Value>, key: &str, default: f64| -> Result<f64, ApiError> {
+            match fields.remove(key) {
+                None | Some(Value::Null) => Ok(default),
+                Some(value) => value
+                    .as_f64()
+                    .filter(|v| v.is_finite())
+                    .ok_or_else(|| invalid(&format!("`{key}` is a number"))),
+            }
+        };
+    let threshold = number(fields, "threshold", 0.02)?;
+    if !(0.0..=1.0).contains(&threshold) {
+        return Err(invalid("`threshold` is between 0 and 1"));
+    }
+    let min_silence = number(fields, "minSilence", 0.4)?;
+    if min_silence < 0.0 {
+        return Err(invalid("`minSilence` is not negative"));
+    }
+    Ok((request("media.peaks", arguments)?, threshold, min_silence))
+}
+
+/// Silent ranges in seconds from a loudness outline: a slice is
+/// silent when neither edge reaches `threshold` of full scale, and a
+/// run shorter than `min_silence` is a breath, not a silence.
+fn silence_ranges(
+    mins: &[f64],
+    maxs: &[f64],
+    per_second: f64,
+    threshold: f64,
+    min_silence: f64,
+) -> Vec<(f64, f64)> {
+    if !(per_second > 0.0) || !per_second.is_finite() {
+        return Vec::new();
+    }
+    let n = mins.len().min(maxs.len());
+    let mut ranges = Vec::new();
+    let mut start: Option<usize> = None;
+    for i in 0..=n {
+        let silent = i < n && mins[i].abs().max(maxs[i].abs()) <= threshold;
+        match (start, silent) {
+            (None, true) => start = Some(i),
+            (Some(begin), false) => {
+                let seconds = (i - begin) as f64 / per_second;
+                if seconds >= min_silence {
+                    ranges.push((begin as f64 / per_second, i as f64 / per_second));
+                }
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    ranges
 }
 
 /// `captions_add`: one `placeCaptions`, on a caption lane of their own.
@@ -1853,6 +1977,10 @@ mod tests {
                 "media_peaks",
                 json!({ "file": "/tmp/a.mp4", "perSecond": 20 }),
             ),
+            (
+                "media_silence_ranges",
+                json!({ "file": "/tmp/a.mp3", "threshold": 0.02, "minSilence": 0.4, "perSecond": 20 }),
+            ),
         ]
     }
 
@@ -1914,6 +2042,7 @@ mod tests {
                 Action::PreviewFrame => request("preview.frame", sample.clone()),
                 Action::Mask => mask(sample.clone()),
                 Action::Motion => motion(sample.clone()),
+                Action::Silences => silences_request(sample.clone()).map(|(built, _, _)| built),
                 Action::Animations => unreachable!("skipped above"),
             };
             let built = built.unwrap_or_else(|error| panic!("{name}: {error}"));
@@ -1978,6 +2107,42 @@ mod tests {
             *seen.borrow(),
             vec![(50.0, 100.0), (60.0, 100.0), (99.9, 100.0), (100.0, 100.0)]
         );
+    }
+
+    /// Silences: runs at/under the threshold long enough count, breaths do not.
+    #[test]
+    fn silence_ranges_find_pauses_and_skip_breaths() {
+        // 10 slices a second: loud, loud, silent x4, loud, silent x2, loud.
+        let loud: (f64, f64) = (0.5, -0.5);
+        let quiet: (f64, f64) = (0.01, -0.01);
+        let seq = [
+            loud, loud, quiet, quiet, quiet, quiet, loud, quiet, quiet, loud,
+        ];
+        let maxs: Vec<f64> = seq.iter().map(|&(_, mx)| mx.abs()).collect();
+        let mins: Vec<f64> = seq.iter().map(|&(mn, _)| -mn).collect();
+        let ranges = silence_ranges(&mins, &maxs, 10.0, 0.02, 0.3);
+        assert_eq!(ranges, vec![(0.2, 0.6)], "{ranges:?}");
+        // Above the threshold nothing is silent.
+        assert!(silence_ranges(&mins, &maxs, 10.0, 0.001, 0.1).is_empty());
+
+        // Through the tool: peaks in, ranges out.
+        let mut backend = Statuses(
+            [json!({
+                "min": mins,
+                "max": maxs,
+                "perSecond": 10,
+            })]
+            .into(),
+        );
+        let outcome = silences(
+            json!({ "file": "/tmp/a.mp3", "threshold": 0.02, "minSilence": 0.3, "perSecond": 10 }),
+            &mut backend,
+        )
+        .expect("silences")
+        .structured
+        .expect("structured");
+        assert_eq!(outcome["ranges"], json!([{ "start": 0.2, "end": 0.6 }]));
+        assert_eq!(outcome["perSecond"], 10.0);
     }
 
     #[test]
