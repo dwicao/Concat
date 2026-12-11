@@ -1,23 +1,17 @@
 name: Release
 
-# Pushing a tag that starts with v (v0.3.0, v0.3.0-alpha.1, ...) builds the
-# app for every platform and architecture, desktops and Android, and
-# publishes a GitHub release under that tag with one bundle per target and
-# a checksum file. A tag
+# Pushing a tag that starts with v (v0.3.0, v0.3.0-alpha.1, ...) builds
+# the Android app and publishes a GitHub release under that tag with the
+# APK bundles and a checksum file. This fork releases Android only: the
+# desktop bundles (build-app.yml) are not built here. A tag
 # containing a hyphen is a pre-release. The tag must be the workspace's
 # version, alone or with a pre-release suffix: a release whose files say
 # one number and whose tag says another is a release nobody can reason
 # about.
 #
-# The bundles are self-contained: the macOS .dmg carries its FFmpeg dylibs
-# and is notarised when the signing secrets are set; the Linux packages
-# (.deb, .rpm, .AppImage, Arch) and the Windows installers carry the
-# FFmpeg runtime libraries beside the binary; the Android .apk is signed
-# with the repository's key. Nothing is built until CI has passed on the tag,
-# and nothing is published until every bundle has been launched where it
-# was built: build-app.yml starts each one (`--version`, `--smoke`, and on
-# x86_64 under an emulated Ivy Bridge) before it uploads it, and a bundle
-# that does not start fails its job, which `publish` needs.
+# The Android .apk is signed with the repository's key. Nothing is built
+# until CI has passed on the tag, and nothing is published until the
+# phone build's smoke runs have passed, which `publish` needs.
 #
 # The release is created as a draft. A person looks it over - the notes,
 # the files - and publishes it from the Releases page; nothing reaches
@@ -91,16 +85,9 @@ jobs:
     with:
       ref: ${{ needs.check.outputs.tag }}
 
-  # Both builds are told the tag too. Left to themselves they build the
-  # ref the run started on, and a run started by hand starts on main:
-  # 0.2.6 shipped that way, 35 commits past the tag it was named for.
-  build:
-    needs: [check, engine]
-    uses: ./.github/workflows/build-app.yml
-    with:
-      ref: ${{ needs.check.outputs.tag }}
-    secrets: inherit
-
+  # The build is told the tag too. Left to itself it builds the ref the
+  # run started on, and a run started by hand starts on main: 0.2.6
+  # shipped that way, 35 commits past the tag it was named for.
   # `sign` is the one thing that puts the repository's Android key into a
   # run; a pull request's build of mobile.yml never gets it.
   phones:
@@ -113,7 +100,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [check, build, phones]
+    needs: [check, phones]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
