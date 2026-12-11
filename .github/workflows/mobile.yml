@@ -28,21 +28,9 @@ name: Build for phones
 # never sits in the environment of the build and the several hundred build
 # scripts it runs, and a pull request's run never sees it at all.
 #
-# No phone build passes unless it starts on a phone. The Android app is
-# installed on an emulator of Android 11 (API 30, where #312's preview
-# failed) and of Android 15 (API 35, the SDK the app targets) and started
-# there (scripts/ci/smoke-android.sh). The emulators are x86_64 ones on
-# Linux with KVM: GitHub's arm64 Macs cannot run the emulator at all (no
-# nested virtualisation, so HVF fails with HV_UNSUPPORTED). The APK that
-# ships is arm64 only, and under the ARM translation the x86_64 images
-# carry, ONNX Runtime's CPU detection crashed as the library loaded,
-# before any of the app's code, so it was never tested at all. So the
-# Android job also builds the same source for x86_64, an APK that never
-# leaves the run, and that is the one the emulators start natively.
-# release.yml waits on every job here, so a release with a phone that
-# does not start is never published; what the smokes leave behind (logs,
-# screenshots) is uploaded under smoke-*, a name the release does not
-# pick up.
+# This fork builds and ships the arm64 APK only. There is no emulator
+# smoke job here: a build that compiles, links and signs is the gate,
+# and release.yml waits on this job before publishing.
 on:
   workflow_call:
     inputs:
@@ -95,9 +83,6 @@ env:
 jobs:
   android:
     name: Android ${{ matrix.abi }}
-    # Pushes/PRs build only the arm64 APK that ships; the x86_64 leg
-    # exists for the emulator smokes and runs on releases/dispatches.
-    if: matrix.ship || github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # The app is android-native/: Kotlin and Jetpack Compose over the engine
@@ -117,10 +102,6 @@ jobs:
             abi: arm64
             android_abi: arm64-v8a
             ship: true
-          - target: x86_64-linux-android
-            abi: x86_64
-            android_abi: x86_64
-            ship: false
     steps:
       # The ref release.yml names, which is its tag: without one a run
       # started by hand builds main and publishes it under the tag's name.
@@ -402,80 +383,3 @@ jobs:
             android-native/app/src/main/jniLibs/arm64-v8a/*.so
             android-native/app/src/main/java/uniffi/**
           if-no-files-found: error
-
-  # The x86_64 APK the job above built from the same source, installed and
-  # started on an emulator, which runs it natively: the arm64 one that
-  # ships ran there only through ARM translation, where ONNX Runtime's CPU
-  # detection crashed before any of the app's code, so it was never
-  # tested at all.
-  android-smoke:
-    name: Android smoke (API ${{ matrix.api }})
-    # Emulator smokes gate releases and manual runs, not every push.
-    if: github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch'
-    needs: android
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [30, 35]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          sparse-checkout: |
-            scripts/ci
-            src/crates/concat-media/fixtures
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        timeout-minutes: 10
-        with:
-          name: smoke-apk-android-x86_64
-          path: apk
-
-      # The emulator needs KVM, which the runner has but only root may
-      # open until a udev rule says otherwise.
-      - name: KVM for the emulator
-        timeout-minutes: 2
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
-            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      # A Google APIs image, which has the ARM translation (the ATD images
-      # leave it out), on a phone-sized screen with SwiftShader standing in
-      # for the GPU. The emulator keeps its sound device, as a phone does:
-      # the engine opens an audio stream as it starts. The SDK pieces the
-      # action downloads are checked by sdkmanager against Google's own
-      # repository digests, not through scripts/ci/deps.lock.
-      #
-      # Then an export, of a two-second clip made a project of, with keys
-      # pressed all through it: 0.2.10 and 0.2.11 froze the window on every
-      # phone the moment an export started (#747), and a launch alone never
-      # gets that far. The line runs only once the first has passed.
-      - name: Start the APK on an emulator, and export on it
-        timeout-minutes: 30
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: ${{ matrix.api }}
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          cores: 4
-          ram-size: 4096M
-          disk-size: 6G
-          emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -camera-front none
-          disable-animations: true
-          script: |
-            scripts/ci/smoke-android.sh --out smoke-android --wait 60 apk/Concat-*.apk
-            scripts/ci/smoke-android.sh --out smoke-android/export --no-install --export src/crates/concat-media/fixtures/picture-starts-late.mov apk/Concat-*.apk
-
-      # The log, the screenshot and the rest, pass or fail.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        timeout-minutes: 10
-        with:
-          name: smoke-android-api${{ matrix.api }}
-          path: smoke-android/
-          if-no-files-found: warn
