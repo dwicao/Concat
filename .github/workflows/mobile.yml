@@ -343,7 +343,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/mcp-bundle"
-          src/scripts/mcp-bundle.sh ${{ matrix.target }} "$RUNNER_TEMP/mcp-bundle/Concat-$VERSION-mcp-android-${{ matrix.abi }}.zip"
+          bash src/scripts/mcp-bundle.sh ${{ matrix.target }} "$RUNNER_TEMP/mcp-bundle/Concat-$VERSION-mcp-android-${{ matrix.abi }}.zip"
           ls -lh "$RUNNER_TEMP/mcp-bundle"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.ship && (inputs.sign || github.event_name == 'workflow_dispatch')
