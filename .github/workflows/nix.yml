@@ -1,26 +1,14 @@
 name: Nix
 
-# Proves the flake: `nix build` on Linux whenever the flake, the lock, or
-# the workspace's dependencies change, and on demand. The lock is the
+# Proves the flake: `nix build` on Linux, on demand. The lock is the
 # repository's and is refreshed by hand - `nix flake lock`, committed under
 # the author's own name - so the job builds exactly what is checked in and
 # fails, saying so, when the lock has fallen behind the flake.
+#
+# Manual-only in this fork: it builds the desktop binary, and this fork's
+# CI builds Android only (mobile.yml). Run it by hand when the flake or
+# the lock changes.
 on:
-  push:
-    branches: [main]
-    paths:
-      - flake.nix
-      - flake.lock
-      - src/Cargo.lock
-      - src/Cargo.toml
-      - src/crates/*/Cargo.toml
-      - .github/workflows/nix.yml
-  pull_request:
-    paths:
-      - flake.nix
-      - flake.lock
-      - src/Cargo.lock
-      - .github/workflows/nix.yml
   workflow_dispatch:
 
 # Only a pull request's run is superseded by the next push to it; a run on
