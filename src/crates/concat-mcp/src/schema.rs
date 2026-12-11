@@ -466,7 +466,15 @@ mod tests {
         // these is worth a look before it ships. 2026-11-24: 190 KB, for the
         // cover, stickers, bounds, new-lane and caption-lane commands; a
         // caption-restyle tool was left to edit_apply rather than carry a
-        // second copy of the title style.
+        // second copy of the title style. 2026-12-11: 205 KB, for the
+        // rest of the API as tools - animation names and clip motion,
+        // cutout/voice/enhance, captions from speech (transcribe, place,
+        // styles, import, list, edit), models and reading aloud, clip
+        // freeze/replace/reverse, track/timeline/media management - so
+        // an agent reaches every method without falling back to
+        // edit_apply for whole families. The freezeFrame command stays
+        // edit_apply-only: its schema carries a whole NewMedia for a
+        // still clips_freeze already lays.
         let toolbox = crate::tools::Toolbox::new();
         let sizes: Vec<(String, usize)> = toolbox
             .list()
@@ -474,7 +482,7 @@ mod tests {
             .map(|tool| (tool["name"].to_string(), tool.to_string().len()))
             .collect();
         let total: usize = sizes.iter().map(|(_, size)| size).sum();
-        assert!(total < 190_000, "{total}: {sizes:?}");
+        assert!(total < 205_000, "{total}: {sizes:?}");
         for (name, size) in &sizes {
             assert!(*size < 72_000, "{name}: {size}");
         }

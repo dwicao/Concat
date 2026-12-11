@@ -55,18 +55,26 @@ Tools are named for what they do, and their argument schemas are generated from 
 | Area | Tools |
 | --- | --- |
 | Projects | `project_list`, `project_create`, `project_open`, `project_save`, `project_close`, `project_set_video` |
-| Reading | `timeline_read` (compact: lanes, clips in time order, media, ids), `project_get` (everything), `concat_version` |
-| Media | `media_probe`, `media_import` |
-| Editing | `clip_add`, `clips_add_sequence`, `clip_trim`, `clips_split`, `clips_move`, `clips_move_to_new_lane`, `clips_remove`, `clip_update`, `clip_transform`, `clip_speed`, `clip_frame`, `track_add`, `timeline_linkage` |
-| Picture | `clip_masks`, `mask_key_set`, `clip_stabilize`, `timeline_background` |
-| Titles and captions | `title_add`, `shapes_list` (the Stickers cards and the style each places), `title_style_words` (some words in another colour, weight, size...), `title_clear_word_styles`, `captions_add` (on a caption lane of their own; restyle them all with `edit_apply` and `setCaptionLook`) |
-| Keyframes and effects | `keyframe_set`, `keyframe_clear`, `effects_list`, `effect_layer_add`, `effect_key_set` |
-| Anything else | `edit_apply` (any edit command, or a batch of them as one undo step), `edit_undo`, `edit_redo` |
-| Templates | `template_list`, `template_instantiate` |
+| Reading | `timeline_read` (compact: lanes, clips in time order - with each clip's motion, effects and their parameters - media, ids), `project_get` (everything), `project_document` (exactly as a save writes it), `concat_version` |
+| Media | `media_probe`, `media_import`, `media_remove`, `media_relink`, `media_set_placeholder`, `media_set_color_range`, `media_set_beats`, `media_filmstrip` (a strip of pictures), `media_peaks` (the loudness outline) |
+| Editing | `clip_add`, `clips_add_sequence`, `clip_trim`, `clips_split`, `clips_move`, `clips_move_to_new_lane`, `clips_remove`, `clips_duplicate`, `clips_merge`, `clip_update`, `clip_transform`, `clip_speed`, `clip_speed_curve`, `clip_frame`, `clips_freeze` (the `freezeFrame` command via `edit_apply`), `clips_replace`, `clip_detach_audio`, `clip_reattach_audio`, `track_add`, `track_remove`, `track_set_flag`, `timeline_linkage` |
+| Picture | `clip_masks`, `mask_key_set`, `mask_key_clear`, `mask_key_clear_all`, `clip_stabilize`, `clip_cutout` (background removal) and `cutout_stroke_add`, `clip_enhance` (AI restore), `clip_voice` (voice isolation), `timeline_background` |
+| Titles, shapes and captions | `title_add`, `shape_add`, `shapes_list` (the Stickers cards and the style each places), `title_style_words` (some words in another colour, weight, size...), `title_clear_word_styles`, `captions_add` (on a caption lane of their own; restyle them all with `edit_apply` and `setCaptionLook`), `font_remove` (`addFont` via `edit_apply`) |
+| Animations, keyframes and effects | `animations_list` (every entrance, exit and loop name), `clip_motion` (a clip's in/out/loop animations), `keyframe_set`, `keyframe_clear`, `keyframe_clear_all`, `effects_list` (every effect, filter, audio treatment, transition and generator, with its parameters), `effect_layer_add`, `effect_key_set`, `effect_key_clear`, `effect_keys_clear`, `transition_add` (a transition placed as a clip; `clip_update`'s `transitionIn` puts one on a cut) |
+| Timelines | `timeline_add`, `timeline_remove`, `timeline_select`, `timeline_rename`, `timeline_move`, `timeline_set_video` |
+| Captions from speech, models and reading aloud | `captions_transcribe` (hear a clip; `job_wait` for its words), `captions_place`, `captions_styles`, `captions_import` (a `.srt`), `captions_list`, `captions_edit`, `captions_cancel`; `models_list`, `models_download`, `models_delete`; `speech_speak` (text to a sound file; `job_wait`, then import and place it), `speech_cancel` |
+| Reverse | `clips_reverse` (write the reversed copy; `job_wait`), `clips_use_reversed`, `reverse_cancel` |
+| Anything else | `edit_apply` (any edit command - including the few with no dedicated tool, such as `addFont`, `consolidateClips` and `fillSlot` - or a batch of them as one undo step), `edit_undo`, `edit_redo` |
+| Templates and cover | `template_list`, `template_instantiate`, `template_save`, `cover_set` |
+| Jobs | `job_status`, `job_wait` (any job: export, transcription, reading, reverse, download) |
 | Export | `export_start`, `export_status`, `export_wait` (with progress), `export_cancel` |
 | Looking | `preview_frame` (the composited frame as an image), `project_cover` (the project's cover as a PNG), `clips_bounds` (where each title and shape is drawn) |
 
 Edits stay in memory until `project_save`, as in the window. Times are seconds; a keyframe's position is a fraction of its clip (0 to 1); sizes and offsets are fractions of the frame.
+
+## Antigravity Go (Android agent harness)
+
+[Antigravity Go](https://github.com/dwicao/antigravity-go) drives this server from a phone agent in two ways, both set up automatically when it finds a `concat` binary (see its `docs/CONCAT.md`): it registers `concat --mcp headless` as a stdio MCP server for its ACP agent and writes the same entry to `mcp_config.json`, and it runs a loopback HTTP bridge (`ConcatMcpServer`) that proxies MCP over HTTP to that same stdio process for its other backends. Writes stay under the roots in `CONCAT_MCP_ROOTS`, which Antigravity Go sets to the device's shared storage and the agent's home, so projects and exports can land in e.g. `/storage/emulated/0/...`.
 
 ## Protocol
 

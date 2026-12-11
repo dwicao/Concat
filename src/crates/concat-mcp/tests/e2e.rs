@@ -228,6 +228,53 @@ fn an_agent_edits_previews_and_exports_a_project_headless() {
     );
     assert_eq!(captioned["structuredContent"]["canUndo"], true);
 
+    // The animation vocabulary is the engine's own: every name listed
+    // is one clip_motion can set, and setting one shows in the read.
+    let animations = agent.tool("animations_list", json!({}));
+    let listed = &animations["structuredContent"];
+    let names = |key: &str| {
+        listed[key]
+            .as_array()
+            .expect("a list")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+    };
+    assert!(names("inOut").contains(&"pop"), "{animations}");
+    assert!(names("inOut").contains(&"slide-left"), "{animations}");
+    assert!(names("loops").contains(&"pulse"), "{animations}");
+    assert!(names("loops").contains(&"breathe"), "{animations}");
+
+    agent.tool(
+        "clip_motion",
+        json!({
+            "path": path,
+            "clipId": title,
+            "motion": {
+                "in": { "kind": "pop", "seconds": 0.4 },
+                "out": { "kind": "fade", "seconds": 0.3 },
+                "loop": { "kind": "pulse", "seconds": 2.0, "amount": 1.0 },
+            },
+        }),
+    );
+    let read = agent.tool("timeline_read", json!({ "path": path }));
+    let clips = read["structuredContent"]["timeline"]["clips"]
+        .as_array()
+        .expect("clips");
+    let first = clips
+        .iter()
+        .find(|clip| clip["id"] == title)
+        .expect("the title");
+    assert_eq!(
+        first["motion"],
+        json!({
+            "in": { "kind": "pop", "seconds": 0.4 },
+            "out": { "kind": "fade", "seconds": 0.3 },
+            "loop": { "kind": "pulse", "seconds": 2.0, "amount": 1.0 },
+        }),
+        "{read}"
+    );
+
     let keyed = agent.tool(
         "keyframe_set",
         json!({ "path": path, "clipId": title, "property": "opacity", "at": 1.0, "value": 0.25 }),
@@ -272,6 +319,30 @@ fn an_agent_edits_previews_and_exports_a_project_headless() {
         after_undo.get("keyframed").is_none(),
         "the key is undone: {after_undo}"
     );
+
+    // A transition is a clip of its own, placed by package id.
+    let transitioned = agent.tool(
+        "transition_add",
+        json!({
+            "path": path,
+            "start": 0.0,
+            "duration": 0.5,
+            "transitionId": "concat.dissolve",
+            "name": "Dissolve",
+        }),
+    );
+    let transition = transitioned["structuredContent"]["createdId"].clone();
+    assert!(transition.is_string(), "{transitioned}");
+    let read = agent.tool("timeline_read", json!({ "path": path }));
+    let clips = read["structuredContent"]["timeline"]["clips"]
+        .as_array()
+        .expect("clips");
+    let placed = clips
+        .iter()
+        .find(|clip| clip["id"] == transition)
+        .expect("the transition");
+    assert_eq!(placed["kind"], "transition", "{read}");
+    assert_eq!(placed["transition"], "concat.dissolve", "{read}");
 
     let frame = agent.tool("preview_frame", json!({ "path": path, "time": 0.25 }));
     let image = &frame["content"][0];

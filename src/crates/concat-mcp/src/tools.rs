@@ -77,6 +77,12 @@ pub enum Action {
     ExportWait,
     /// `updateClip` with only a mask.
     Mask,
+    /// `updateClip` with only a motion (in, out, loop animations).
+    Motion,
+    /// The animation names, from the engine's own lists; no request.
+    Animations,
+    /// `export.status` for any job, until it ends or the time is up.
+    JobWait,
     /// `preview.frame`, as an image.
     PreviewFrame,
 }
@@ -232,6 +238,14 @@ pub fn catalogue() -> Vec<Tool> {
         )
         .reading(),
         method(
+            "project_document",
+            "Get the document as saved",
+            "An open project's document exactly as a save would write it: the file's own JSON form, every field included. Large; `project_get` (the editor's view) is usually enough.",
+            "project.document",
+            Raw,
+        )
+        .reading(),
+        method(
             "project_set_video",
             "Set frame size and rate",
             "Sets the active timeline's frame (width, height in pixels) and rate (rateNum/rateDen frames a second, e.g. 30000/1001 for 29.97) as one undoable edit.",
@@ -319,9 +333,21 @@ pub fn catalogue() -> Vec<Tool> {
         )
         .destroying(),
         command(
+            "clips_duplicate",
+            "Duplicate clips",
+            "Copies the named clips onto their lanes right after the originals, in one undoable step; the copies get fresh ids (`timeline_read` lists them).",
+            "duplicateClips",
+        ),
+        command(
+            "clips_merge",
+            "Merge clips",
+            "Joins the named clips on one lane into a single clip showing the same stretch of the same file end to end, in one undoable step. Refused when they are not one unbroken run of one file.",
+            "mergeClips",
+        ),
+        command(
             "clip_update",
             "Change a clip",
-            "Changes only the fields given in `patch`: volume (gain, 1 is unchanged, may exceed 1), fadeIn/fadeOut (seconds), opacity (0-1), muted, flipH/flipV, blend, crop (fractions off each edge, null to remove), videoEffects and filters (the whole chain: a list of {id, params}; ids from `effects_list`), transitionIn ({id, duration} on the cut into the clip, null to remove), text (a title's style, null to remove), masks (see `clip_masks`), background (the clip's own background, null to follow the timeline's) and audioStream.",
+            "Changes only the fields given in `patch`: volume (gain, 1 is unchanged, may exceed 1), fadeIn/fadeOut (seconds), opacity (0-1), muted, flipH/flipV, blend, crop (fractions off each edge, null to remove), videoEffects and filters (the whole chain: a list of {id, params}; ids from `effects_list`), transitionIn ({id, duration} on the cut into the clip, null to remove), text (a title's style, null to remove), masks (see `clip_masks`), background (the clip's own background, null to follow the timeline's), motion (the clip's in/out/loop animations, see `clip_motion`) and audioStream.",
             "updateClip",
         ),
         Tool {
@@ -339,6 +365,20 @@ pub fn catalogue() -> Vec<Tool> {
             "Animates one of a clip's masks: puts a key on `number` (x, y, rotation, scale, feather, expand, opacity, width, height, roundness) of the mask `maskId` at `at`, a fraction of the clip's length from 0 to 1, holding `value`. A key already within a hair of `at` is replaced. `ease` as `keyframe_set`'s.",
             "setMaskKey",
         ),
+        command(
+            "mask_key_clear",
+            "Remove a mask keyframe",
+            "Removes the key on one number (`number`) of one mask (`maskId`) of a clip at `at` (a fraction of the clip's length), if there is one.",
+            "clearMaskKey",
+        )
+        .destroying(),
+        command(
+            "mask_key_clear_all",
+            "Remove a mask's keyframes",
+            "Removes every keyframe on one number (`number`) of one mask (`maskId`) of a clip.",
+            "clearMaskKeys",
+        )
+        .destroying(),
         command(
             "clip_stabilize",
             "Stabilize a clip",
@@ -369,6 +409,57 @@ pub fn catalogue() -> Vec<Tool> {
             "Sets a picture's placement; only the fields given change. scale 0.05-8 (1 fits the frame), offsetX/offsetY as fractions of the frame's width/height from the centre (positive is right/down, within ±3), rotation in degrees, stretchX/stretchY 0.1-10.",
             "setClipTransform",
         ),
+        Tool {
+            name: "clip_motion",
+            title: "Animate a clip in, out and in a loop",
+            description: "Sets a clip's animations: `motion` is {in: {kind, seconds}, out: {kind, seconds}, loop: {kind, seconds, amount}}, any part left out is taken off, and `motion: null` removes them all. `kind` for in/out is one of fade, slide-left, slide-right, slide-up, slide-down, zoom-in, zoom-out, pop, drop, rise, spin, flip, swing, squash (what `animations_list` returns); a loop's kind is pulse, heartbeat, float, wiggle, sway, jitter, spin, flicker or breathe, a lap taking `seconds` at `amount` (1 as designed). Works on video, stills, titles and shapes alike, and plays under the clip's keyframes. `timeline_read` shows it as the clip's `motion`.",
+            read_only: false,
+            destructive: false,
+            idempotent: true,
+            action: Action::Motion,
+        },
+        command(
+            "clip_cutout",
+            "Cut out a subject",
+            "Removes a clip's background around its subject (background removal), or with `cutout: null` puts the picture back. `cutout` is {mode: \"auto\" (the model only) or \"custom\" (then the strokes), subject: \"auto\", \"person\" or \"object\", feather (how soft the edge is, a share of the picture width), strokes: [{tool, points, radius}...] corrections painted with `cutout_stroke_add`}. The subject is found when the clip is previewed or exported.",
+            "setClipCutout",
+        ),
+        command(
+            "cutout_stroke_add",
+            "Paint a cutout correction",
+            "Adds one correction stroke to a clip's cutout: `stroke` is {tool: \"brush\", \"smartBrush\", \"eraser\" or \"smartEraser\", size (the brush's radius, a share of the picture width), points: [[x, y]...] as fractions of the picture, at (where along the clip, 0-1)}. Strokes only matter with clip_cutout's `mode: \"custom\"`.",
+            "addCutoutStroke",
+        ),
+        command(
+            "clip_voice",
+            "Isolate a clip's voice",
+            "Sets a clip's voice isolation, or with `voice: null` stops: `voice` is {kind: \"speech\" (voice apart from noise) or \"singing\" (vocals apart from music), voice (the voice's gain, 1 unchanged), background (everything else's gain)}. Each part keeps its own level.",
+            "setClipVoice",
+        ),
+        command(
+            "clip_speed_curve",
+            "Draw a clip's speed",
+            "Replaces a clip's constant speed with a drawn curve: `curve` is [{at (0-1 along the clip), speed, slope?}...], or with `curve: null` the curve is taken off and constant speed restored at the clip's own speed. `slope` on every point bends the curve between points. The same stretch of source is kept, so the clip's length can change; `clip_speed` sets one speed throughout.",
+            "setClipSpeedCurve",
+        ),
+        command(
+            "clip_enhance",
+            "Enhance a clip",
+            "Turns a clip's Enhance on or off (`on`): an AI-restored copy of its file (up to 2K), made when the clip is previewed or exported. Off shows the original file again.",
+            "setClipEnhanced",
+        ),
+        command(
+            "clip_detach_audio",
+            "Detach a clip's sound",
+            "Splits a video clip's sound onto a lane of its own, so the picture and sound can be trimmed and moved apart. The sound keeps following the clip's trims until it is moved or trimmed itself.",
+            "detachAudio",
+        ),
+        command(
+            "clip_reattach_audio",
+            "Reattach a clip's sound",
+            "Puts a detached sound lane's clip back onto its picture lane as part of the video clip, undoing `clip_detach_audio`.",
+            "reattachAudio",
+        ),
         command(
             "clip_speed",
             "Change a clip's speed",
@@ -393,6 +484,12 @@ pub fn catalogue() -> Vec<Tool> {
             "Gives a title's words back to its own look: every look of their own between the characters `start` and `end`, or on all of its words when they are left out.",
             "clearTextStyles",
         ),
+        command(
+            "shape_add",
+            "Add a shape",
+            "Places a shape (a figure drawn over the picture) at `start` seconds for `duration` seconds (5 s when absent), named `name`. `style` sets its figure and paint - `kind` (square, circle, triangle, parallelogram, line, arrow, polygon, star, heart), fill and stroke colours and widths, gradient, shadow, corners... - and needs only the fields that differ from the default. Lay a Stickers card exactly as the window does by taking its `style` from `shapes_list`. `clip_motion` animates it like any clip.",
+            "addShapeClip",
+        ),
         Tool {
             name: "captions_add",
             title: "Add captions",
@@ -416,6 +513,13 @@ pub fn catalogue() -> Vec<Tool> {
         )
         .destroying(),
         command(
+            "keyframe_clear_all",
+            "Remove a property's keyframes",
+            "Removes every keyframe on `property` of a clip, leaving the value the inspector shows.",
+            "clearClipKeys",
+        )
+        .destroying(),
+        command(
             "effect_layer_add",
             "Add an effect layer",
             "Places an effect or look as a layer over the timeline: from `start` for `duration` seconds (5 s when absent), it treats everything beneath it. `effectId` is a package id from `effects_list`; the layer's opacity (via `clip_update`) is how strongly it applies. To put an effect on one clip instead, set that clip's `videoEffects` with `clip_update`. With `sound: true` and an \"audio\" package it is a sound layer (kind \"soundLayer\"): its chain, in the clip's `filters`, treats the mix of everything audible for its span, its opacity the wet/dry and its fades the ramps.",
@@ -428,11 +532,134 @@ pub fn catalogue() -> Vec<Tool> {
             "setEffectKey",
         ),
         command(
+            "effect_key_clear",
+            "Remove an effect keyframe",
+            "Removes the key on one parameter (`key`) of one effect (`entry`, its index in the clip's videoEffects) at `at` (a fraction of the clip's length, 0-1), if there is one.",
+            "clearEffectKey",
+        )
+        .destroying(),
+        command(
+            "effect_keys_clear",
+            "Remove an effect's keyframes",
+            "Removes every keyframe on one parameter (`key`) of one effect (`entry`, its index in the clip's videoEffects).",
+            "clearEffectKeys",
+        )
+        .destroying(),
+        command(
+            "transition_add",
+            "Place a transition",
+            "Places a transition as a clip of its own at `start` seconds for `duration` seconds (1 s when absent): across the cut under it, from the outgoing picture into the incoming one; a transition with no cut under it plays over the one shot. `transitionId` is a package id from `effects_list` with `kind: \"transition\"` (dissolves, wipes, zooms, glitches...), `name` its label. A transition on the cut into one clip instead is `clip_update`'s `transitionIn`.",
+            "addTransitionClip",
+        ),
+        command(
             "track_add",
             "Add a lane",
             "Adds a lane to the active timeline: on top, or with `bottom: true` under every other. Its id is `createdId`.",
             "addTrack",
         ),
+        command(
+            "track_remove",
+            "Remove a lane",
+            "Removes a lane (`trackId`) and every clip on it from the active timeline, in one undoable step.",
+            "removeTrack",
+        )
+        .destroying(),
+        command(
+            "track_set_flag",
+            "Show, hide, mute or unmute a lane",
+            "Sets one lane's `flag` (\"visible\": its pictures are drawn; \"muted\": its sound is silent) to `value`, in one undoable step.",
+            "setTrackFlag",
+        ),
+        command(
+            "timeline_add",
+            "Add a timeline",
+            "Adds a new, empty timeline cut to the project, in one undoable step. Its id is `createdId`. `timeline_read` reads the timeline showing; `timeline_select` switches which one that is.",
+            "addTimeline",
+        ),
+        command(
+            "timeline_remove",
+            "Remove a timeline",
+            "Removes a timeline (`timelineId`) and everything on it from the project, in one undoable step. `edit_undo` brings it back.",
+            "removeTimeline",
+        )
+        .destroying(),
+        command(
+            "timeline_select",
+            "Show a timeline",
+            "Makes `timelineId` the timeline showing, so `timeline_read` and the next edits work on it, in one undoable step.",
+            "selectTimeline",
+        ),
+        command(
+            "timeline_rename",
+            "Rename a timeline",
+            "Renames a timeline (`timelineId`) to `name`, in one undoable step.",
+            "renameTimeline",
+        ),
+        command(
+            "timeline_move",
+            "Reorder the timelines",
+            "Moves `timelineId` to position `index` (0-based) among the project's timelines, in one undoable step.",
+            "moveTimeline",
+        ),
+        command(
+            "timeline_set_video",
+            "Set a timeline's frame and rate",
+            "Sets one timeline's (`timelineId`) frame and rate - `video` as `project_set_video`'s - in one undoable step, without changing which timeline shows.",
+            "setTimelineVideo",
+        ),
+        command(
+            "media_remove",
+            "Remove media from the bin",
+            "Takes an item (`mediaId`) out of an open project's bin. Clips showing it keep their place but have nothing to show, so remove or replace them first when that matters.",
+            "removeMedia",
+        )
+        .destroying(),
+        command(
+            "media_relink",
+            "Point media at another file",
+            "Points a bin item (`mediaId`) at `newPath`, probed the way an import is: every clip showing it now shows the new file from the same in-point.",
+            "updateMediaPath",
+        ),
+        command(
+            "media_set_placeholder",
+            "Mark media as a placeholder",
+            "Marks a bin item (`mediaId`) a placeholder (`placeholder`), as a template slot before it is filled: it shows as a stand-in until `media_relink` or a fill points it at a real file.",
+            "setMediaPlaceholder",
+        ),
+        command(
+            "media_set_color_range",
+            "Set a file's colour range",
+            "Sets a bin item's (`mediaId`) colour range: \"limited\" (16-235) or \"full\" (0-255), or `range: null` to read it from the file again.",
+            "setMediaColorRange",
+        ),
+        command(
+            "media_set_beats",
+            "Place beat markers",
+            "Sets a media item's (`mediaId`) beat markers: `marks` is \"zoom\" (as many as the zoom has room for), \"every\", \"second\" (every second beat) or \"bar\" (the first of each bar), or `marks: null` to take them off. Beat-synced effects read them.",
+            "setMediaBeats",
+        ),
+        command(
+            "font_remove",
+            "Remove a font",
+            "Takes a font (`family`) out of an open project, in one undoable step. Titles already using it fall back to another face. Add one with `edit_apply` and an `addFont` command {family, path: the font file} - its own file `path` would collide with the project's `path` in a dedicated tool's flat arguments.",
+            "removeFont",
+        )
+        .destroying(),
+        command(
+            "cover_set",
+            "Choose the project cover",
+            "Sets what `project_cover` writes: `cover` is {kind: \"frame\", time} (a frame that many seconds in) or {kind: \"picture\", path} (a picture file), or `cover: null` for none (a frame early in the edit is used).",
+            "setCover",
+        ),
+        Tool {
+            name: "animations_list",
+            title: "List animations",
+            description: "Every animation this Concat can play on a clip, so one can be built correctly without guessing names: the entrance/exit moves for `clip_motion`'s `in` and `out` (fade, slides, zooms, pop, drop, rise, spin, flip, swing, squash - each with what it does), the whole-clip loops for its `loop` (pulse, heartbeat, float, wiggle, sway, jitter, spin, flicker, breathe), and the word-by-word caption motions. Transitions are effect packages: `effects_list` with kind \"transition\" lists those, and `transition_add` places one.",
+            read_only: true,
+            destructive: false,
+            idempotent: true,
+            action: Action::Animations,
+        },
         method(
             "effects_list",
             "List effects",
@@ -480,6 +707,13 @@ pub fn catalogue() -> Vec<Tool> {
             Summary,
         ),
         method(
+            "template_save",
+            "Save a project as a template",
+            "Packs an open project into a new template bundle named `name` in the template library, so `template_list` lists it and `template_instantiate` can make projects from it later.",
+            "template.save",
+            Raw,
+        ),
+        method(
             "export_start",
             "Start an export",
             "Starts rendering an open project's active timeline to `output` (an .mp4 path), as the window's Export does. Returns at once with a `job` id; follow it with `export_wait` or `export_status`. Optional: crf (quality, lower is better, 20 by default), preset (x264 speed, \"medium\"), width/height, rateNum/rateDen, codec (\"h264\", \"hevc\" or \"av1\"), tenBit, colorRange, hdr. One export runs at a time; another is refused as busy.",
@@ -511,6 +745,165 @@ pub fn catalogue() -> Vec<Tool> {
             Raw,
         )
         .destroying(),
+        method(
+            "job_status",
+            "Any job's status",
+            "How any job stands, at once - an export's (`export_start`), a transcription's (`captions_transcribe`), a reading's (`speech_speak`), a reverse's (`clips_reverse`) or a model download's (`models_download`): `state` (\"running\", \"done\", \"cancelled\" or \"failed\"), `stage`, `fraction` (0-1) and, once done, the file it wrote (`output`) or, on failure, the `error`. `job_wait` waits instead of asking.",
+            "export.status",
+            Raw,
+        )
+        .reading(),
+        Tool {
+            name: "job_wait",
+            title: "Wait for any job",
+            description: "Waits for any job - export, transcription, reading, reverse or model download - to end, up to `timeoutSeconds` (60 by default, 600 at most), reporting progress, and returns its status as `job_status` does. If it is still running when the time is up, call it again. `export_wait` is the same wait with the export's stages spelled out.",
+            read_only: true,
+            destructive: false,
+            idempotent: true,
+            action: Action::JobWait,
+        },
+        method(
+            "captions_transcribe",
+            "Hear a clip",
+            "Starts hearing what is said in one clip (`clipId`, a video or sound clip) with a speech model that is installed (`model`, from `models_list`; `language` as a code like \"en\" when known). Returns at once with a `job` id: follow it with `job_wait`, then `captions_place` puts the words on the timeline. Nothing is placed yet, so the words can be corrected first. Needs a downloaded transcriber model (`models_download`). One transcription runs at a time.",
+            "captions.transcribe",
+            Raw,
+        ),
+        method(
+            "captions_place",
+            "Place heard captions",
+            "Puts heard words (`segments`: [{start, end, text, words?}] in seconds into the clip's own sound, as `captions_transcribe`'s job gave them on completion) on the timeline as captions over their clip (`clipId`), each a title where it was said, in one undo step. `placement` \"top\", \"middle\" or \"bottom\" (the words' place), `size` \"small\", \"medium\" or \"large\", and `style` a caption style's id from `captions_styles` (\"concat.classic\" when absent) choose how they look.",
+            "captions.place",
+            Summary,
+        ),
+        method(
+            "captions_styles",
+            "List caption styles",
+            "Every caption style, built-in ones first and then installed ones: each art's id, name, layout (characters and lines a screen holds, seconds a screen stays up), its look at medium size (font, colour, outline, plate, its words' looks), its motion (how the spoken word comes in) and a card picturing it. `language` names them; `captions_place`'s `style` takes an id from here.",
+            "captions.styles",
+            Raw,
+        )
+        .reading(),
+        method(
+            "captions_import",
+            "Import subtitles",
+            "Puts a SubRip (`.srt`) file's subtitles (`file`) on the timeline as captions where the file times them, in one undo step, as the window's Import subtitles does. `placement` \"top\", \"middle\" or \"bottom\" and `size` \"small\", \"medium\" or \"large\" choose where and how big.",
+            "captions.import",
+            Summary,
+        ),
+        method(
+            "captions_list",
+            "List captions",
+            "Every caption on the caption lanes of the showing timeline, in time order: its id, lane, start and end in seconds, its words (each word's text, the seconds it is said where known, and whether it is a keyword) and the clip it was heard in, if any. `laneId` narrows it to one caption lane.",
+            "captions.list",
+            Raw,
+        )
+        .reading(),
+        method(
+            "captions_edit",
+            "Edit captions",
+            "Applies a list of caption edits (`edits`) in order as one undo step: {op: \"setText\", id, text} (new words), {op: \"split\", id, atWord} (cut before a word), {op: \"merge\", id} (join with the next), {op: \"shift\", ids, seconds} (move along their lanes), {op: \"setKeyword\", id, word, on}, {op: \"replace\", find, with, matchCase?, wholeWord?, laneId?} (find and replace; the reply's `replaced` counts the places) and {op: \"delete\", ids}. Words are counted from zero as `captions_list` lists them.",
+            "captions.edit",
+            Summary,
+        ),
+        method(
+            "captions_cancel",
+            "Cancel a transcription",
+            "Stops the running transcription (`job`, from `captions_transcribe`); it then ends as cancelled. Its partial words are not placed.",
+            "captions.cancel",
+            Raw,
+        )
+        .destroying(),
+        method(
+            "models_list",
+            "List speech models",
+            "Every speech model on offer - the transcribers that hear speech for captions and the ones that read text aloud - with whether each is downloaded and ready, and the voices the reading models read with (id, name, family). `captions_transcribe`'s `model` and `speech_speak`'s `model`/`voice` come from here.",
+            "models.list",
+            Raw,
+        )
+        .reading(),
+        method(
+            "models_download",
+            "Download a speech model",
+            "Downloads one model (`kind`: \"transcriber\" or \"speech\"; `id` from `models_list`), as a job: returns at once with a `job` id, follow it with `job_wait`. One download of each kind runs at a time, and a model already downloaded is refused.",
+            "models.download",
+            Raw,
+        ),
+        method(
+            "models_delete",
+            "Delete a speech model",
+            "Removes a downloaded model (`kind`: \"transcriber\" or \"speech\"; `id`), unless it is in use by a running job.",
+            "models.delete",
+            Raw,
+        )
+        .destroying(),
+        method(
+            "speech_speak",
+            "Read text aloud",
+            "Reads `text` aloud into a sound file in the project's folder, as a job: returns at once with a `job` id and follow it with `job_wait`; the finished status's `output` is the file. `model` and `voice` come from `models_list`, `speed` (1.0 the voice's own) sets the rate. Nothing is placed: import the file with `media_import` and place it with `clip_add`. Needs a downloaded speech model.",
+            "speech.speak",
+            Raw,
+        ),
+        method(
+            "speech_cancel",
+            "Cancel a reading",
+            "Stops the running reading (`job`, from `speech_speak`); it then ends as cancelled and no file is finished.",
+            "speech.cancel",
+            Raw,
+        )
+        .destroying(),
+        method(
+            "clips_freeze",
+            "Freeze a frame in place",
+            "Holds the picture a video or image clip (`clipId`) shows at `time` seconds (strictly inside the clip) for `duration` seconds (1 s when absent): the clip is split there, the still laid between its halves, and the rest of its lane moved on by the hold. One undo step; the hold is the clip on that lane starting at `time`. (The `freezeFrame` edit command does the same via `edit_apply`.)",
+            "clips.freeze",
+            Summary,
+        ),
+        method(
+            "clips_replace",
+            "Point a clip at another file",
+            "Points a clip (`clipId`) at another file (`file`), probed the way an import is: the clip keeps its place, length, effects and look, and shows the new file from the same in-point (or its start, when the new file is shorter than that). One undo step.",
+            "clips.replace",
+            Summary,
+        ),
+        method(
+            "clips_reverse",
+            "Reverse a clip's span",
+            "Writes the span a video or sound clip (`clipId`) shows of its file backwards into the project's cache, as a job: returns at once with a `job` id, follow it with `job_wait`; the finished status's `output` is the reversed copy. The clip is not touched yet: `clips_use_reversed` points it at the copy. The imported file is never changed, and a span written before is found again. One reverse runs at a time.",
+            "clips.reverse",
+            Raw,
+        ),
+        method(
+            "clips_use_reversed",
+            "Use the reversed copy",
+            "Points a clip (`clipId`) at the reversed copy `clips_reverse` wrote (`file`, with `sourceStart` the in-point the copy was written from and `covered` the seconds it covers, as the job's status gave them): its in-point at the copy's start, in one undo step. Refused when the clip has moved on its file since the reverse began; ask `clips_reverse` again then.",
+            "clips.useReversed",
+            Summary,
+        ),
+        method(
+            "reverse_cancel",
+            "Cancel a reverse",
+            "Stops the running reverse (`job`, from `clips_reverse`); it then ends as cancelled.",
+            "reverse.cancel",
+            Raw,
+        )
+        .destroying(),
+        method(
+            "media_filmstrip",
+            "A strip of pictures from a video",
+            "A strip of `count` pictures (1-60) from a video file (`file`), side by side at `height` pixels (16-240), evenly across `from`..`to` seconds of it (the whole file when absent): what a clip's body on a timeline is tiled with. Returned as one picture; a tile that will not decode takes its nearest neighbour's.",
+            "media.filmstrip",
+            Raw,
+        )
+        .reading(),
+        method(
+            "media_peaks",
+            "A file's loudness outline",
+            "The loudness outline of a file's sound (`file`): the lowest and highest sample in each slice, `perSecond` slices a second (1 to the file's own resolution, 20 when absent), for waveform drawing. `stream` picks a sound stream by index (the first when absent); `path` names an open project whose cache keeps the outline.",
+            "media.peaks",
+            Raw,
+        )
+        .reading(),
         Tool {
             name: "preview_frame",
             title: "Preview a frame",
@@ -655,7 +1048,7 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
         Action::Command { op } => schemas.command(op),
         Action::Version => schemas.method("version"),
         Action::TimelineRead => schemas.method("project.get"),
-        Action::ExportWait => {
+        Action::ExportWait | Action::JobWait => {
             let mut schema = schemas.method("export.status")?;
             schema["properties"]["timeoutSeconds"] = json!({
                 "type": "number",
@@ -667,22 +1060,21 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
             Some(schema)
         }
         Action::PreviewFrame => schemas.method("preview.frame"),
-        Action::Mask => {
-            let update = schemas.command("updateClip")?;
-            let mut masks = update
-                .pointer("/properties/patch/properties/masks")?
-                .clone();
-            masks["description"] = json!("The masks, top first; empty takes them all off.");
-            Some(json!({
-                "type": "object",
-                "properties": {
-                    "path": update.pointer("/properties/path")?.clone(),
-                    "clipId": update.pointer("/properties/clipId")?.clone(),
-                    "masks": masks,
-                },
-                "required": ["path", "clipId", "masks"],
-            }))
-        }
+        Action::Animations => Some(json!({
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false,
+        })),
+        Action::Mask => patch_schema(
+            schemas,
+            "masks",
+            "The masks, top first; empty takes them all off.",
+        ),
+        Action::Motion => patch_schema(
+            schemas,
+            "motion",
+            "The clip's entrance (`in`), exit (`out`) and loop animations; null takes them all off.",
+        ),
         Action::Captions => {
             let path = schemas
                 .method("project.get")?
@@ -723,6 +1115,25 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
             }))
         }
     }
+}
+
+/// The schema of `updateClip` narrowed to one patch field (`masks`,
+/// `motion`), with `path` and `clipId` beside it.
+fn patch_schema(schemas: &Schemas, field: &str, description: &str) -> Option<Value> {
+    let update = schemas.command("updateClip")?;
+    let mut property = update
+        .pointer(&format!("/properties/patch/properties/{field}"))?
+        .clone();
+    property["description"] = json!(description);
+    Some(json!({
+        "type": "object",
+        "properties": {
+            "path": update.pointer("/properties/path")?.clone(),
+            "clipId": update.pointer("/properties/clipId")?.clone(),
+            field: property,
+        },
+        "required": ["path", "clipId", field],
+    }))
 }
 
 /// A request from a method's arguments.
@@ -776,16 +1187,47 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
             Ok(Outcome::json(summary::view(&result)))
         }
         Action::ExportWait => export_wait(arguments, backend, context.cancelled, context.progress),
+        Action::JobWait => job_wait(arguments, backend, context.cancelled, context.progress),
         Action::PreviewFrame => preview(arguments, backend),
+        Action::Animations => Ok(Outcome::json(animations())),
         Action::Mask => {
             let result = backend.call(mask(arguments)?)?;
+            Ok(Outcome::json(summary::view(&result)))
+        }
+        Action::Motion => {
+            let result = backend.call(motion(arguments)?)?;
             Ok(Outcome::json(summary::view(&result)))
         }
     }
 }
 
+/// Every animation name the engine plays, read from its own lists so
+/// this cannot drift from what a clip can do: the entrance/exit moves
+/// and the whole-clip loops, with the word motions captions use.
+fn animations() -> Value {
+    use concat_core::motion::{Cycle, Move};
+    json!({
+        "inOut": Move::ALL.iter().map(|kind| kind.name()).collect::<Vec<_>>(),
+        "loops": Cycle::ALL.iter().map(|kind| kind.name()).collect::<Vec<_>>(),
+        "wordMotions": ["pop", "bounce", "rise", "fade"],
+        "note": "Set a clip's with clip_motion: {in: {kind, seconds}, out: {kind, seconds}, loop: {kind, seconds, amount}}. Transitions are effect packages (effects_list with kind \"transition\"), placed with transition_add or as a clip's transitionIn.",
+    })
+}
+
 /// `clip_masks`: a clip patch with only its masks.
-fn mask(mut arguments: Value) -> Result<Request, ApiError> {
+fn mask(arguments: Value) -> Result<Request, ApiError> {
+    patch_only(arguments, "masks")
+}
+
+/// `clip_motion`: a clip patch with only its motion.
+fn motion(arguments: Value) -> Result<Request, ApiError> {
+    patch_only(arguments, "motion")
+}
+
+/// `updateClip` with only the one patch `field` (`masks`, `motion`):
+/// the tool's arguments are the project's `path`, the `clipId` and
+/// that field's value.
+fn patch_only(mut arguments: Value, field: &str) -> Result<Request, ApiError> {
     let invalid = |why: &str| ApiError::invalid(format!("invalid arguments: {why}"));
     let fields = arguments
         .as_object_mut()
@@ -796,15 +1238,15 @@ fn mask(mut arguments: Value) -> Result<Request, ApiError> {
     let clip = fields
         .remove("clipId")
         .ok_or_else(|| invalid("missing field `clipId`"))?;
-    let masks = fields
-        .remove("masks")
-        .ok_or_else(|| invalid("missing field `masks`"))?;
+    let value = fields
+        .remove(field)
+        .ok_or_else(|| invalid(&format!("missing field `{field}`")))?;
     if let Some(unknown) = fields.keys().next() {
         return Err(invalid(&format!("unknown field `{unknown}`")));
     }
     edit(
         "updateClip",
-        json!({ "path": path, "clipId": clip, "patch": { "masks": masks } }),
+        json!({ "path": path, "clipId": clip, "patch": { field: value } }),
     )
 }
 
@@ -942,6 +1384,72 @@ fn export_wait(
         }
         if Instant::now() >= until {
             current["note"] = json!("still running: call export_wait again, or export_status");
+            return Ok(Outcome::json(current));
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
+/// `job_wait`: any job's status once it has ended, or when the time is
+/// up, with progress reported on the way. The job book behind
+/// `export.status` remembers every job kind's state and fraction, so
+/// one poll serves exports, transcriptions, readings, reverses and
+/// downloads alike; only the export's stages are spelled out, and
+/// `export_wait` says those.
+fn job_wait(
+    mut arguments: Value,
+    backend: &mut dyn Backend,
+    cancelled: &AtomicBool,
+    progress: Option<&dyn Fn(f64, f64, String)>,
+) -> Result<Outcome, ApiError> {
+    let timeout = match arguments
+        .as_object_mut()
+        .and_then(|fields| fields.remove("timeoutSeconds"))
+    {
+        None | Some(Value::Null) => WAIT_DEFAULT,
+        Some(value) => value
+            .as_f64()
+            .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+            .ok_or_else(|| {
+                ApiError::invalid("invalid arguments: `timeoutSeconds` is a number of seconds")
+            })?
+            .min(WAIT_LONGEST),
+    };
+    let status = request("export.status", arguments)?;
+    let until = Instant::now() + Duration::from_secs_f64(timeout);
+    let mut reported = -1.0_f64;
+    loop {
+        let mut current = backend.call(status.clone())?;
+        let running = current["state"] == "running";
+        if let Some(progress) = progress {
+            let fraction = current["fraction"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
+            let overall = if running {
+                (fraction * 100.0).min(99.9)
+            } else {
+                100.0
+            };
+            if overall > reported {
+                reported = overall;
+                let stage = current["stage"].as_str().unwrap_or_default();
+                let state = current["state"].as_str().unwrap_or_default();
+                progress(
+                    (overall * 10.0).round() / 10.0,
+                    100.0,
+                    format!("{state} {stage}").trim().to_owned(),
+                );
+            }
+        }
+        if !running {
+            return Ok(Outcome::json(current));
+        }
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(ApiError::new(
+                ErrorCode::Cancelled,
+                "stopped waiting; the job goes on",
+            ));
+        }
+        if Instant::now() >= until {
+            current["note"] = json!("still running: call job_wait again, or job_status");
             return Ok(Outcome::json(current));
         }
         std::thread::sleep(POLL);
@@ -1154,6 +1662,197 @@ mod tests {
                 "preview_frame",
                 json!({ "path": "/tmp/Cut", "time": 1.5, "width": 320, "height": 180 }),
             ),
+            (
+                "clip_motion",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "motion": { "in": { "kind": "pop", "seconds": 0.4 }, "out": { "kind": "fade", "seconds": 0.3 }, "loop": { "kind": "pulse", "seconds": 2.0, "amount": 1.0 } } }),
+            ),
+            (
+                "clip_cutout",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "cutout": { "mode": "auto", "subject": "person", "feather": 0.02, "strokes": [] } }),
+            ),
+            (
+                "cutout_stroke_add",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "stroke": { "tool": "smartBrush", "size": 0.05, "points": [[0.5, 0.5], [0.6, 0.5]] } }),
+            ),
+            (
+                "clip_voice",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "voice": { "kind": "speech", "voice": 1.2, "background": 0.3 } }),
+            ),
+            (
+                "clip_speed_curve",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "curve": [{ "at": 0.0, "speed": 0.5 }, { "at": 1.0, "speed": 2.0 }], "ripple": false }),
+            ),
+            (
+                "clip_enhance",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "on": true }),
+            ),
+            (
+                "clip_detach_audio",
+                json!({ "path": "/tmp/Cut", "clipId": "c1" }),
+            ),
+            (
+                "clip_reattach_audio",
+                json!({ "path": "/tmp/Cut", "clipId": "c1" }),
+            ),
+            (
+                "clips_duplicate",
+                json!({ "path": "/tmp/Cut", "clipIds": ["c1"] }),
+            ),
+            (
+                "clips_merge",
+                json!({ "path": "/tmp/Cut", "clipIds": ["c1", "c2"] }),
+            ),
+            (
+                "shape_add",
+                json!({ "path": "/tmp/Cut", "start": 1.0, "duration": 3.0, "name": "Star", "above": true }),
+            ),
+            (
+                "keyframe_clear_all",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "property": "scale" }),
+            ),
+            (
+                "effect_key_clear",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "entry": 0, "key": "amount", "at": 0.5 }),
+            ),
+            (
+                "effect_keys_clear",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "entry": 0, "key": "amount" }),
+            ),
+            (
+                "transition_add",
+                json!({ "path": "/tmp/Cut", "start": 2.0, "transitionId": "concat.dissolve", "name": "Dissolve", "duration": 0.8 }),
+            ),
+            (
+                "mask_key_clear",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "maskId": "heart", "number": "feather", "at": 0.5 }),
+            ),
+            (
+                "mask_key_clear_all",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "maskId": "heart", "number": "feather" }),
+            ),
+            (
+                "track_remove",
+                json!({ "path": "/tmp/Cut", "trackId": "t1" }),
+            ),
+            (
+                "track_set_flag",
+                json!({ "path": "/tmp/Cut", "trackId": "t1", "flag": "visible", "value": false }),
+            ),
+            ("timeline_add", json!({ "path": "/tmp/Cut" })),
+            (
+                "timeline_remove",
+                json!({ "path": "/tmp/Cut", "timelineId": "tl9" }),
+            ),
+            (
+                "timeline_select",
+                json!({ "path": "/tmp/Cut", "timelineId": "tl1" }),
+            ),
+            (
+                "timeline_rename",
+                json!({ "path": "/tmp/Cut", "timelineId": "tl1", "name": "Main cut" }),
+            ),
+            (
+                "timeline_move",
+                json!({ "path": "/tmp/Cut", "timelineId": "tl1", "index": 0 }),
+            ),
+            (
+                "timeline_set_video",
+                json!({ "path": "/tmp/Cut", "timelineId": "tl1", "video": { "width": 1080, "height": 1920, "rateNum": 30, "rateDen": 1 } }),
+            ),
+            (
+                "media_remove",
+                json!({ "path": "/tmp/Cut", "mediaId": "m1" }),
+            ),
+            (
+                "media_relink",
+                json!({ "path": "/tmp/Cut", "mediaId": "m1", "newPath": "/tmp/b.mp4" }),
+            ),
+            (
+                "media_set_placeholder",
+                json!({ "path": "/tmp/Cut", "mediaId": "m1", "placeholder": true }),
+            ),
+            (
+                "media_set_color_range",
+                json!({ "path": "/tmp/Cut", "mediaId": "m1", "range": "limited" }),
+            ),
+            (
+                "media_set_beats",
+                json!({ "path": "/tmp/Cut", "mediaId": "m1", "marks": "every" }),
+            ),
+            (
+                "font_remove",
+                json!({ "path": "/tmp/Cut", "family": "Inter" }),
+            ),
+            (
+                "cover_set",
+                json!({ "path": "/tmp/Cut", "cover": { "kind": "frame", "time": 1.0 } }),
+            ),
+            ("animations_list", json!({})),
+            ("project_document", json!({ "path": "/tmp/Cut" })),
+            (
+                "template_save",
+                json!({ "path": "/tmp/Cut", "name": "Favourite cut" }),
+            ),
+            ("job_status", json!({ "job": "j1" })),
+            ("job_wait", json!({ "job": "j1", "timeoutSeconds": 5 })),
+            (
+                "captions_transcribe",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "model": "whisper-small", "language": "en" }),
+            ),
+            (
+                "captions_place",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "segments": [{ "start": 0.0, "end": 1.0, "text": "Hi" }], "placement": "bottom", "size": "medium", "style": "concat.classic" }),
+            ),
+            ("captions_styles", json!({ "language": "en" })),
+            (
+                "captions_import",
+                json!({ "path": "/tmp/Cut", "file": "/tmp/a.srt", "placement": "bottom", "size": "small" }),
+            ),
+            ("captions_list", json!({ "path": "/tmp/Cut" })),
+            (
+                "captions_edit",
+                json!({ "path": "/tmp/Cut", "edits": [{ "op": "setText", "id": "c1", "text": "New words" }, { "op": "replace", "find": "a", "with": "b" }] }),
+            ),
+            ("captions_cancel", json!({ "job": "j1" })),
+            ("models_list", json!({})),
+            (
+                "models_download",
+                json!({ "kind": "transcriber", "id": "whisper-small" }),
+            ),
+            (
+                "models_delete",
+                json!({ "kind": "transcriber", "id": "whisper-small" }),
+            ),
+            (
+                "speech_speak",
+                json!({ "path": "/tmp/Cut", "text": "Hello", "model": "chatterbox", "voice": 1, "speed": 1.0 }),
+            ),
+            ("speech_cancel", json!({ "job": "j1" })),
+            (
+                "clips_freeze",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "time": 2.0, "duration": 1.0 }),
+            ),
+            (
+                "clips_replace",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "file": "/tmp/b.mp4" }),
+            ),
+            (
+                "clips_reverse",
+                json!({ "path": "/tmp/Cut", "clipId": "c1" }),
+            ),
+            (
+                "clips_use_reversed",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "file": "/tmp/r.mp4", "sourceStart": 1.0, "covered": 2.0 }),
+            ),
+            ("reverse_cancel", json!({ "job": "j1" })),
+            (
+                "media_filmstrip",
+                json!({ "file": "/tmp/a.mp4", "count": 8, "height": 90 }),
+            ),
+            (
+                "media_peaks",
+                json!({ "file": "/tmp/a.mp4", "perSecond": 20 }),
+            ),
         ]
     }
 
@@ -1194,13 +1893,18 @@ mod tests {
         for (name, sample) in samples() {
             let (tool, schema) = toolbox.find(name).unwrap_or_else(|| panic!("no {name}"));
             check(schema, &sample, schema, name).unwrap_or_else(|why| panic!("{why}"));
+            // `animations_list` sends no request: its names are checked
+            // against the engine in the e2e test instead.
+            if matches!(tool.action, Action::Animations) {
+                continue;
+            }
             let built = match tool.action {
                 Action::Method { method, .. } => request(method, sample.clone()),
                 Action::Command { op } => edit(op, sample.clone()),
                 Action::Version => request("version", sample.clone()),
                 Action::TimelineRead => request("project.get", sample.clone()),
                 Action::Captions => captions(sample.clone()),
-                Action::ExportWait => {
+                Action::ExportWait | Action::JobWait => {
                     let mut sample = sample.clone();
                     sample
                         .as_object_mut()
@@ -1209,6 +1913,8 @@ mod tests {
                 }
                 Action::PreviewFrame => request("preview.frame", sample.clone()),
                 Action::Mask => mask(sample.clone()),
+                Action::Motion => motion(sample.clone()),
+                Action::Animations => unreachable!("skipped above"),
             };
             let built = built.unwrap_or_else(|error| panic!("{name}: {error}"));
             // Back again: the request as the API writes it fits the API's

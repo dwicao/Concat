@@ -1350,6 +1350,7 @@ name = "concat-mcp"
 version = "0.2.14"
 dependencies = [
  "concat-api",
+ "concat-core",
  "concat-doc",
  "concat-server",
  "serde_json",

@@ -158,6 +158,78 @@ fn packages(chain: &[Entry<Effect>]) -> Vec<Value> {
         .collect()
 }
 
+/// The knobs a chain's effects were set by, in order, for the ones a
+/// person (or agent) turned: each entry's package `id`, its fixed
+/// `params` (a keyframe's base value counts as fixed here only when
+/// the parameter carries no keys), the `keyed` parameter names that
+/// are animated instead, and `enabled: false` for one switched off.
+/// An effect at every default leaves no entry, as at the inspector.
+fn effect_params(chain: &[Entry<Effect>]) -> Vec<Value> {
+    chain
+        .iter()
+        .filter_map(|entry| match entry {
+            Entry::Known(effect) => {
+                let mut fixed = Map::new();
+                let mut keyed = Vec::new();
+                for (key, param) in &effect.params {
+                    if param.keys.is_empty() {
+                        if let Some(value) = param.value {
+                            fixed.insert(key.clone(), json!(round(value, 4)));
+                        }
+                    } else {
+                        keyed.push(Value::String(key.clone()));
+                    }
+                }
+                if fixed.is_empty() && keyed.is_empty() && effect.enabled {
+                    return None;
+                }
+                let mut out = json!({ "id": effect.package });
+                if !fixed.is_empty() {
+                    out["params"] = Value::Object(fixed);
+                }
+                if !keyed.is_empty() {
+                    out["keyed"] = Value::Array(keyed);
+                }
+                if !effect.enabled {
+                    out["enabled"] = json!(false);
+                }
+                Some(out)
+            }
+            Entry::Unread(_) => None,
+        })
+        .collect()
+}
+
+/// A clip's entrance, exit and loop as the tools take them (`in`,
+/// `out`, `loop`), or nothing when it does none of them.
+fn motion_of(motion: &concat_doc::model::Motion) -> Option<Value> {
+    let moving = |kind: &str, seconds: f64| json!({ "kind": kind, "seconds": round(seconds, 4) });
+    let mut out = Map::new();
+    if let Some(enter) = &motion.enter {
+        out.insert(
+            "in".into(),
+            moving(&enter.name, enter.len.dur().display_seconds()),
+        );
+    }
+    if let Some(exit) = &motion.exit {
+        out.insert(
+            "out".into(),
+            moving(&exit.name, exit.len.dur().display_seconds()),
+        );
+    }
+    if let Some(repeat) = &motion.repeat {
+        out.insert(
+            "loop".into(),
+            json!({
+                "kind": repeat.name,
+                "seconds": round(repeat.lap.dur().display_seconds(), 4),
+                "amount": round(repeat.amount, 4),
+            }),
+        );
+    }
+    (!out.is_empty()).then_some(Value::Object(out))
+}
+
 /// One clip: where it is, what it is, and whatever about it is not the
 /// default.
 fn clip_of(doc: &Model, project: &Value, id: ItemId, item: &Item) -> Value {
@@ -206,6 +278,9 @@ fn clip_of(doc: &Model, project: &Value, id: ItemId, item: &Item) -> Value {
         Content::Shape(style) => {
             out.insert("shape".into(), json!(shape_name(&style.kind)));
         }
+        Content::Transition(effect) => {
+            out.insert("transition".into(), json!(effect.package));
+        }
         _ => {}
     }
     let picture = &item.picture;
@@ -233,6 +308,18 @@ fn clip_of(doc: &Model, project: &Value, id: ItemId, item: &Item) -> Value {
         if !ids.is_empty() {
             out.insert(name.into(), Value::Array(ids));
         }
+    }
+    for (chain, name) in [
+        (&item.effects, "effectParams"),
+        (&item.filters, "audioFilterParams"),
+    ] {
+        let params = effect_params(chain);
+        if !params.is_empty() {
+            out.insert(name.into(), Value::Array(params));
+        }
+    }
+    if let Some(motion) = motion_of(&picture.motion) {
+        out.insert("motion".into(), motion);
     }
     if let Some(cut_in) = &item.cut_in {
         out.insert(
