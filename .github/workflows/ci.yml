@@ -98,21 +98,37 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libclang-dev cmake
+      # FFmpeg + ONNX Runtime downloads are ~1 GB between them and
+      # identical on every run: cache the extracted trees (keyed on
+      # the pinned deps lock) so warm runs skip both fetches.
+      - name: FFmpeg + ONNX Runtime (cached)
+        id: deps-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ffmpeg-dev
+            onnxruntime-linux-x64-*
+          key: quick-deps-${{ env.ORT_VERSION }}-${{ hashFiles('scripts/ci/deps.lock', 'scripts/ci/fetch.sh', 'scripts/ci/onnxruntime.sh') }}
       - name: FFmpeg development libraries
+        if: steps.deps-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           scripts/ci/fetch.sh ffmpeg-linux64 ffmpeg.tar.xz
           mkdir -p ffmpeg-dev
           tar -xf ffmpeg.tar.xz -C ffmpeg-dev --strip-components=1
-          echo "FFMPEG_DIR=$PWD/ffmpeg-dev" >> "$GITHUB_ENV"
       - name: ONNX Runtime
+        if: steps.deps-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           stem="onnxruntime-linux-x64-$ORT_VERSION"
           scripts/ci/onnxruntime.sh linux-x64
           test -f "$stem/lib/libonnxruntime.so.$ORT_VERSION"
           ln -sf "libonnxruntime.so.$ORT_VERSION" "$stem/lib/libonnxruntime.so"
+      - name: Library environment
+        run: |
+          stem="onnxruntime-linux-x64-$ORT_VERSION"
           {
+            echo "FFMPEG_DIR=$PWD/ffmpeg-dev"
             echo "ORT_LIB_LOCATION=$PWD/$stem/lib"
             echo "ORT_PREFER_DYNAMIC_LINK=1"
             echo "LD_LIBRARY_PATH=$PWD/ffmpeg-dev/lib:$PWD/$stem/lib"
