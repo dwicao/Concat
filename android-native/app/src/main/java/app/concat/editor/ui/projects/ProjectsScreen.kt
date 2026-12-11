@@ -4,6 +4,11 @@
 package app.concat.editor.ui.projects
 
 import android.app.Application
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.documentfile.provider.DocumentFile
 import app.concat.editor.R
 import androidx.compose.ui.res.stringResource
 import android.graphics.BitmapFactory
@@ -108,6 +113,7 @@ enum class Aspect(val label: String, val width: Int, val height: Int) {
 
 private const val THUMBNAIL = ".concat-thumb.png"
 private const val CARD = ".concat-card.json"
+private const val PROJECT_FILE = "project.concat"
 
 class ProjectsViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application.concat
@@ -221,6 +227,78 @@ class ProjectsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * A picked folder (the system picker): the project folder itself, or
+     * a parent holding projects. Each project found (a folder with a
+     * `project.concat`) is copied into [app.projectsDir] beside the
+     * phone's own, opened once so the engine keeps it in recents, and the
+     * first is opened in the editor. This is how a project made by an
+     * agent (the headless MCP server) or on a computer gets onto the phone.
+     */
+    fun importFromTree(treeUri: Uri, onOpen: (String) -> Unit) {
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+            try {
+                val imported = withContext(Dispatchers.IO) { importCandidates(context, treeUri) }
+                if (imported.isEmpty()) {
+                    _ui.update { it.copy(message = context.getString(R.string.phoneProjects_importNone)) }
+                    return@launch
+                }
+                for (path in imported) {
+                    app.api.open(path)
+                    app.api.close(path, save = false)
+                }
+                reload()
+                onOpen(imported.first())
+            } catch (error: Exception) {
+                _ui.update { it.copy(message = error.message ?: context.getString(R.string.phoneProjects_importFailed)) }
+            }
+        }
+    }
+
+    /** The picked tree's project folders, copied into [app.projectsDir]; their paths. */
+    private fun importCandidates(context: Context, treeUri: Uri): List<String> {
+        val root = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
+        val folders = mutableListOf<DocumentFile>()
+        if (root.isDirectory && root.findFile(PROJECT_FILE) != null) {
+            folders += root
+        } else if (root.isDirectory) {
+            folders += root.listFiles().filter { it.isDirectory && it.findFile(PROJECT_FILE) != null }
+        }
+        val out = mutableListOf<String>()
+        for (folder in folders) {
+            val base = uniqueName(
+                folder.name?.takeIf { it.isNotBlank() }
+                    ?: context.getString(R.string.phoneProjects_untitled),
+            )
+            var name = base.replace(Regex("[^A-Za-z0-9 _.-]"), "_")
+            var target = File(app.projectsDir, name)
+            var n = 2
+            while (target.exists()) {
+                name = "${base.replace(Regex("[^A-Za-z0-9 _.-]"), "_")} $n"
+                target = File(app.projectsDir, name)
+                n++
+            }
+            copyDocumentTree(context, folder, target)
+            out += target.absolutePath
+        }
+        return out
+    }
+
+    private fun copyDocumentTree(context: Context, dir: DocumentFile, into: File) {
+        into.mkdirs()
+        for (child in dir.listFiles()) {
+            val name = child.name ?: continue
+            if (child.isDirectory) {
+                copyDocumentTree(context, child, File(into, name))
+            } else if (child.isFile) {
+                context.contentResolver.openInputStream(child.uri)?.use { input ->
+                    File(into, name).outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+        }
+    }
+
     private fun uniqueName(base: String): String {
         val taken = _ui.value.projects.map { it.info.name }.toSet()
         if (base !in taken) return base
@@ -265,6 +343,9 @@ fun ProjectsScreen(
     var templates by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<ProjectInfo?>(null) }
     var deleting by remember { mutableStateOf<ProjectInfo?>(null) }
+    val pickTree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) model.importFromTree(uri) { path -> onOpen(path, null) }
+    }
     LaunchedEffect(Unit) { model.reload() }
     val shown = ui.projects.filter { query.isBlank() || it.info.name.contains(query.trim(), ignoreCase = true) }
 
@@ -301,6 +382,7 @@ fun ProjectsScreen(
                     Text("  ${ui.projects.size}", style = ConcatType.label, color = ConcatColors.fgDim)
                 }
                 Spacer(Modifier.weight(1f))
+                IconAction(ConcatIcons.Import, stringResource(R.string.phoneProjects_import), { pickTree.launch(null) }, size = 20.dp)
                 IconAction(if (searching) ConcatIcons.Close else ConcatIcons.Search, stringResource(if (searching) R.string.phoneProjects_stopSearching else R.string.phoneCommon_search), {
                     searching = !searching
                     if (!searching) query = ""
