@@ -280,9 +280,44 @@ class ProjectsViewModel(application: Application) : AndroidViewModel(application
                 n++
             }
             copyDocumentTree(context, folder, target)
+            rewriteMediaPaths(target)
             out += target.absolutePath
         }
         return out
+    }
+
+    /**
+     * Points the copied document's media at the copied files. A project
+     * made elsewhere references its media by absolute path - pictures
+     * and sound usually live outside the project folder - and this app
+     * cannot read another app's shared-storage files by path (scoped
+     * storage), so an imported project whose media was copied along
+     * (inside the folder, as a portable project keeps them) would open
+     * with every picture and sound missing while its titles, which the
+     * engine paints itself, still showed. Media found in the copy by
+     * file name is repointed at the copy; anything not copied keeps its
+     * path and reads as missing, exactly as a moved desktop project does.
+     */
+    private fun rewriteMediaPaths(targetDir: File) {
+        val docFile = File(targetDir, PROJECT_FILE)
+        if (!docFile.isFile) return
+        val byName = mutableMapOf<String, File>()
+        targetDir.walkTopDown().filter { it.isFile }.forEach { byName.putIfAbsent(it.name, it) }
+        if (byName.isEmpty()) return
+        val doc = JSONObject(docFile.readText())
+        val media = doc.optJSONObject("media") ?: return
+        var changed = false
+        for (id in media.keys()) {
+            val item = media.optJSONObject(id) ?: continue
+            val path = item.optString("path")
+            if (path.isEmpty()) continue
+            val copied = byName[File(path).name] ?: continue
+            if (copied.absolutePath != path) {
+                item.put("path", copied.absolutePath)
+                changed = true
+            }
+        }
+        if (changed) docFile.writeText(doc.toString())
     }
 
     private fun copyDocumentTree(context: Context, dir: DocumentFile, into: File) {
