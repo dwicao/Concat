@@ -1351,7 +1351,7 @@ fn silence_ranges(
     threshold: f64,
     min_silence: f64,
 ) -> Vec<(f64, f64)> {
-    if !(per_second > 0.0) || !per_second.is_finite() {
+    if per_second.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
         return Vec::new();
     }
     let n = mins.len().min(maxs.len());
