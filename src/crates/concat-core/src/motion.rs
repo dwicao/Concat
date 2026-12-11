@@ -60,11 +60,15 @@ pub enum Move {
     /// Grows from a vertical line at its centre to full width - the
     /// expand reveal titles and lower thirds open with.
     ExpandIn,
+    /// Unfolds upward from its bottom edge like a pop-up book page:
+    /// squashed flat at the hinge, springing upright. Folds back
+    /// down on the way out.
+    HingeIn,
 }
 
 impl Move {
     /// Every move, in the order the picker lists them.
-    pub const ALL: [Move; 18] = [
+    pub const ALL: [Move; 19] = [
         Move::Fade,
         Move::SlideLeft,
         Move::SlideRight,
@@ -83,6 +87,7 @@ impl Move {
         Move::BounceIn,
         Move::ShakeIn,
         Move::ExpandIn,
+        Move::HingeIn,
     ];
 
     /// The move's name in documents and the API.
@@ -106,6 +111,7 @@ impl Move {
             Move::BounceIn => "bounce-in",
             Move::ShakeIn => "shake-in",
             Move::ExpandIn => "expand-in",
+            Move::HingeIn => "hinge-in",
         }
     }
 
@@ -216,6 +222,20 @@ impl Move {
             Move::ExpandIn => {
                 pose.stretch_x = (1.0 - gone).max(0.0);
                 pose.opacity = 1.0 - gone * 0.4;
+            }
+            Move::HingeIn => {
+                // Bottom-anchored grow: the centre sits lower as the
+                // figure is squashed flat, so the bottom edge stays
+                // planted while the top rises (and folds back down).
+                let sy = if s < 0.0 {
+                    back_out(1.0 - gone).max(0.0)
+                } else {
+                    (1.0 - back_in(gone)).max(0.0)
+                };
+                pose.stretch_y = sy;
+                pose.stretch_x = 0.85 + 0.15 * sy;
+                pose.dy = (1.0 - sy) * 0.25;
+                pose.opacity = 1.0 - gone * 0.3;
             }
         }
         pose
@@ -688,6 +708,17 @@ mod tests {
         // Ken Burns eases in by a tenth at the half lap and returns.
         assert!(close(Cycle::KenBurns.pose(0.5, 1.0).scale, 1.10));
         assert!(close(Cycle::KenBurns.pose(2.0, 1.0).scale, 1.0));
+    }
+
+    #[test]
+    fn hinge_starts_flat_at_its_hinge_and_settles() {
+        // Flat at the start, centre dropped toward the hinge line.
+        let start = Move::HingeIn.pose(-1.0);
+        assert!(close(start.stretch_y, 0.0) && start.dy > 0.2, "{start:?}");
+        assert_eq!(Move::HingeIn.pose(0.0), Pose::REST);
+        // Folding away mirrors the arrival.
+        let gone = Move::HingeIn.pose(1.0);
+        assert!(close(gone.stretch_y, 0.0) && gone.dy > 0.2, "{gone:?}");
     }
 
     #[test]
