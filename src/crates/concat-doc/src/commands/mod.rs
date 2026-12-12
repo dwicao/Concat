@@ -129,6 +129,12 @@ pub enum KeyProperty {
     OffsetY,
     /// `picture.rotation`.
     Rotation,
+    /// `picture.rotate_x`.
+    RotateX,
+    /// `picture.rotate_y`.
+    RotateY,
+    /// `picture.pos_z`.
+    PosZ,
     /// `picture.stretch_x`.
     StretchX,
     /// `picture.stretch_y`.
@@ -812,6 +818,12 @@ pub enum Command {
         offset_y: Option<f64>,
         /// Turned.
         rotation: Option<f64>,
+        /// Tilted about the horizontal axis, degrees.
+        rotate_x: Option<f64>,
+        /// Turned about the vertical axis, degrees.
+        rotate_y: Option<f64>,
+        /// Depth toward the viewer, in frame heights.
+        pos_z: Option<f64>,
         /// Size.
         scale: Option<f64>,
         /// Width beyond the size.
@@ -1393,13 +1405,17 @@ impl Ed<'_> {
                 offset_x,
                 offset_y,
                 rotation,
+                rotate_x,
+                rotate_y,
+                pos_z,
                 scale,
                 stretch_x,
                 stretch_y,
             } => self.set_transform(
                 *item,
                 [
-                    *offset_x, *offset_y, *rotation, *scale, *stretch_x, *stretch_y,
+                    *offset_x, *offset_y, *rotation, *rotate_x, *rotate_y, *pos_z, *scale,
+                    *stretch_x, *stretch_y,
                 ],
             ),
             C::FrameClip { item, framing, at } => self.frame_clip(*item, *framing, *at),

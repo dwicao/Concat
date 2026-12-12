@@ -339,6 +339,9 @@ pub(crate) fn build_timeline(
             offset_x: clip.offset_x,
             offset_y: clip.offset_y,
             rotation: clip.rotation,
+            rotate_x: clip.rotate_x,
+            rotate_y: clip.rotate_y,
+            pos_z: clip.pos_z,
             stretch_x: clip.stretch_x,
             stretch_y: clip.stretch_y,
         };
@@ -489,7 +492,7 @@ pub(crate) fn animation_of(keys: &[ExportKey]) -> Option<Animation> {
     if keys.is_empty() {
         return None;
     }
-    let mut tracks: [Vec<Key>; 8] = Default::default();
+    let mut tracks: [Vec<Key>; 11] = Default::default();
     for key in keys {
         let slot = match key.property.as_str() {
             "scale" => 0,
@@ -500,6 +503,9 @@ pub(crate) fn animation_of(keys: &[ExportKey]) -> Option<Animation> {
             "stretchY" => 5,
             "opacity" => 6,
             "volume" => 7,
+            "rotateX" => 8,
+            "rotateY" => 9,
+            "posZ" => 10,
             _ => continue,
         };
         let [x1, y1, x2, y2] = key.ease;
@@ -509,12 +515,15 @@ pub(crate) fn animation_of(keys: &[ExportKey]) -> Option<Animation> {
             ease: Ease::new(x1, y1, x2, y2),
         });
     }
-    let [scale, x, y, rotation, wide, tall, opacity, volume] = tracks;
+    let [scale, x, y, rotation, wide, tall, opacity, volume, rotate_x, rotate_y, pos_z] = tracks;
     let animation = Animation {
         scale: Track::new(scale),
         offset_x: Track::new(x),
         offset_y: Track::new(y),
         rotation: Track::new(rotation),
+        rotate_x: Track::new(rotate_x),
+        rotate_y: Track::new(rotate_y),
+        pos_z: Track::new(pos_z),
         stretch_x: Track::new(wide),
         stretch_y: Track::new(tall),
         opacity: Track::new(opacity),

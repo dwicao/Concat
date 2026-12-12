@@ -277,7 +277,7 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
                                 model.select(it)
                                 if (it != null) menu = Menu.Root
                             },
-                            onCommit = { id, p -> model.setTransform(id, p.scale, p.offsetX, p.offsetY, p.rotation) },
+                            onCommit = { id, p -> model.setTransform(id, p.scale, p.offsetX, p.offsetY, p.rotation, p.rotateX, p.rotateY, p.posZ) },
                             onEditText = {
                                 model.pause()
                                 inlineEdit = it

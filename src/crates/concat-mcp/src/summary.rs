@@ -296,6 +296,9 @@ fn clip_of(doc: &Model, project: &Value, id: ItemId, item: &Item) -> Value {
     number("offsetX", picture.offset_x.value, 0.0);
     number("offsetY", picture.offset_y.value, 0.0);
     number("rotation", picture.rotation.value, 0.0);
+    number("rotateX", picture.rotate_x.value, 0.0);
+    number("rotateY", picture.rotate_y.value, 0.0);
+    number("posZ", picture.pos_z.value, 0.0);
     number("stretchX", picture.stretch_x.value, 1.0);
     number("stretchY", picture.stretch_y.value, 1.0);
     number("fadeIn", sound.fade_in.display_seconds(), 0.0);
@@ -336,6 +339,9 @@ fn clip_of(doc: &Model, project: &Value, id: ItemId, item: &Item) -> Value {
         ("offsetX", keyed(&picture.offset_x)),
         ("offsetY", keyed(&picture.offset_y)),
         ("rotation", keyed(&picture.rotation)),
+        ("rotateX", keyed(&picture.rotate_x)),
+        ("rotateY", keyed(&picture.rotate_y)),
+        ("posZ", keyed(&picture.pos_z)),
         ("stretchX", keyed(&picture.stretch_x)),
         ("stretchY", keyed(&picture.stretch_y)),
         ("opacity", keyed(&picture.opacity)),

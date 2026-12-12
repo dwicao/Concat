@@ -4338,18 +4338,19 @@ impl WgpuCompositor {
         out_width: u32,
         out_height: u32,
     ) -> [Vertex; 6] {
-        let (fitted_w, fitted_h) = (geometry.fitted.0 as f32, geometry.fitted.1 as f32);
-        let (centre_x, centre_y) = geometry.centre;
-        let (sin, cos) = geometry.rotation.sin_cos();
-        let (scale_x, scale_y) = geometry.scale;
-
+        let corners = geometry.corners3d();
         let corner = |sx: f32, sy: f32, u: f32, v: f32| {
-            // Picture-space offset from the centre, scaled per axis, then
-            // rotated clockwise in y-down coordinates.
-            let dx = sx * fitted_w / 2.0 * scale_x;
-            let dy = sy * fitted_h / 2.0 * scale_y;
-            let px = centre_x + dx * cos - dy * sin;
-            let py = centre_y + dx * sin + dy * cos;
+            // The picture plane placed in 3D (yaw, pitch, in-plane turn,
+            // depth, perspective) — the shared forward form of the CPU
+            // path's homography. Identical to the old 2D placement when
+            // the clip has no 3D placement.
+            let idx = match (sx > 0.0, sy > 0.0) {
+                (false, false) => 0,
+                (true, false) => 1,
+                (true, true) => 2,
+                (false, true) => 3,
+            };
+            let (px, py) = corners[idx];
             let (tu, tv) = uvs.uv_of(u, v, flip_h, flip_v);
             Vertex {
                 position: [

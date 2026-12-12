@@ -354,9 +354,11 @@ object Commands {
      * offsets as fractions of the frame (positive right and down),
      * clockwise degrees.
      */
-    fun setClipTransform(clipId: String, scale: Double, offsetX: Double, offsetY: Double, rotation: Double) =
+    fun setClipTransform(clipId: String, scale: Double, offsetX: Double, offsetY: Double, rotation: Double,
+                         rotateX: Double = 0.0, rotateY: Double = 0.0, posZ: Double = 0.0) =
         op("setClipTransform").put("clipId", clipId).put("scale", scale).put("offsetX", offsetX)
-            .put("offsetY", offsetY).put("rotation", rotation)
+            .put("offsetY", offsetY).put("rotation", rotation).put("rotateX", rotateX)
+            .put("rotateY", rotateY).put("posZ", posZ)
 
     /** One key on one property ("scale", "offsetX", "offsetY", "rotation", "opacity", "volume"), [at] 0..1 into the clip. */
     fun setClipKey(clipId: String, property: String, at: Double, value: Double) =

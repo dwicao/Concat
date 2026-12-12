@@ -37,8 +37,8 @@ fn hold(property: KeyProperty, value: f64) -> f64 {
         KeyProperty::StretchX | KeyProperty::StretchY => value.clamp(0.1, 10.0),
         KeyProperty::Opacity => value.clamp(0.0, 1.0),
         KeyProperty::Volume => value.max(0.0),
-        KeyProperty::OffsetX | KeyProperty::OffsetY => value.clamp(-3.0, 3.0),
-        KeyProperty::Rotation => value,
+        KeyProperty::OffsetX | KeyProperty::OffsetY | KeyProperty::PosZ => value.clamp(-3.0, 3.0),
+        KeyProperty::Rotation | KeyProperty::RotateX | KeyProperty::RotateY => value,
     }
 }
 
@@ -49,6 +49,9 @@ fn property(item: &mut Item, property: KeyProperty) -> &mut Animated<f64> {
         KeyProperty::OffsetX => &mut p.offset_x,
         KeyProperty::OffsetY => &mut p.offset_y,
         KeyProperty::Rotation => &mut p.rotation,
+        KeyProperty::RotateX => &mut p.rotate_x,
+        KeyProperty::RotateY => &mut p.rotate_y,
+        KeyProperty::PosZ => &mut p.pos_z,
         KeyProperty::StretchX => &mut p.stretch_x,
         KeyProperty::StretchY => &mut p.stretch_y,
         KeyProperty::Opacity => &mut p.opacity,
@@ -340,12 +343,15 @@ impl Ed<'_> {
     pub(crate) fn set_transform(
         &mut self,
         id: ItemId,
-        values: [Option<f64>; 6],
+        values: [Option<f64>; 9],
     ) -> Result<(), CommandError> {
         let order = [
             KeyProperty::OffsetX,
             KeyProperty::OffsetY,
             KeyProperty::Rotation,
+            KeyProperty::RotateX,
+            KeyProperty::RotateY,
+            KeyProperty::PosZ,
             KeyProperty::Scale,
             KeyProperty::StretchX,
             KeyProperty::StretchY,

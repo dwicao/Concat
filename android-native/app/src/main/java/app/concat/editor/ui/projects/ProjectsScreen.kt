@@ -357,6 +357,38 @@ class ProjectsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Rescan the projects folder: projects copied or built there by
+     * other means (an agent, a file manager, a USB copy) that the
+     * engine's recents do not know yet are registered (media paths
+     * repointed at the copies inside, as an import does) and listed.
+     */
+    fun refreshImported() {
+        viewModelScope.launch {
+            try {
+                val known = _ui.value.projects.map { it.info.path }.toSet()
+                val found = withContext(Dispatchers.IO) {
+                    app.projectsDir.listFiles()
+                        ?.filter { it.isDirectory && File(it, PROJECT_FILE).isFile && it.absolutePath !in known }
+                        ?: emptyList()
+                }
+                for (dir in found) {
+                    rewriteMediaPaths(dir)
+                    try {
+                        app.api.open(dir.absolutePath)
+                        app.api.close(dir.absolutePath, save = false)
+                    } catch (_: Exception) {
+                    }
+                }
+                reload()
+                val context = getApplication<Application>()
+                _ui.update { it.copy(message = context.getString(R.string.phoneProjects_refreshed, found.size)) }
+            } catch (error: Exception) {
+                _ui.update { it.copy(message = error.message) }
+            }
+        }
+    }
+
     fun dismissMessage() = _ui.update { it.copy(message = null) }
 }
 
@@ -385,7 +417,9 @@ fun ProjectsScreen(
     val shown = ui.projects.filter { query.isBlank() || it.info.name.contains(query.trim(), ignoreCase = true) }
 
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+        // Adaptive: two-up on a phone, many-up on a DeX/desktop-width
+        // display instead of two giant tiles.
+        columns = GridCells.Adaptive(168.dp),
         modifier = Modifier.fillMaxSize().background(ConcatColors.page).safeDrawingPadding(),
         contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md),
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
@@ -417,6 +451,7 @@ fun ProjectsScreen(
                     Text("  ${ui.projects.size}", style = ConcatType.label, color = ConcatColors.fgDim)
                 }
                 Spacer(Modifier.weight(1f))
+                IconAction(ConcatIcons.Refresh, stringResource(R.string.phoneProjects_refresh), { model.refreshImported() }, size = 20.dp)
                 IconAction(ConcatIcons.Import, stringResource(R.string.phoneProjects_import), { pickTree.launch(null) }, size = 20.dp)
                 IconAction(if (searching) ConcatIcons.Close else ConcatIcons.Search, stringResource(if (searching) R.string.phoneProjects_stopSearching else R.string.phoneCommon_search), {
                     searching = !searching

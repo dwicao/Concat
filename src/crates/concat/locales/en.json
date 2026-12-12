@@ -1298,5 +1298,7 @@
   "voices.styles": "Styles",
   "voices.stylesHint": "A style is a voice with effects on it. Pick one to write in it: the effects go on the speech clip, where you can change them.",
   "voices.voices": "Voices",
-  "voices.yours": "Your voices"
+  "voices.yours": "Your voices",
+  "phoneProjects.refresh": "Refresh projects",
+  "phoneProjects.refreshed": "Refreshed. {0} new project(s) found."
 }

@@ -196,6 +196,18 @@ pub struct Transform {
     pub offset_y: f64,
     /// Clockwise rotation about the picture's centre, in degrees.
     pub rotation: f64,
+    /// Rotation about the horizontal axis through the centre, in
+    /// degrees: positive tilts the top away (the picture lies back,
+    /// receding upward). Zero keeps the picture upright in its plane.
+    pub rotate_x: f64,
+    /// Rotation about the vertical axis through the centre, in
+    /// degrees: positive turns the picture's right edge away (the
+    /// picture yaws to its left). Zero keeps it square to the viewer.
+    pub rotate_y: f64,
+    /// Depth of the centre toward the viewer, as a fraction of the
+    /// frame height plus = nearer (larger, by perspective), minus =
+    /// farther (smaller). Zero is the picture's own plane.
+    pub pos_z: f64,
     /// A multiplier on the fitted width beyond `scale`, for a picture
     /// pulled wider or narrower than its aspect. 1 keeps the aspect.
     pub stretch_x: f64,
@@ -210,6 +222,9 @@ impl Transform {
         offset_x: 0.0,
         offset_y: 0.0,
         rotation: 0.0,
+        rotate_x: 0.0,
+        rotate_y: 0.0,
+        pos_z: 0.0,
         stretch_x: 1.0,
         stretch_y: 1.0,
     };
@@ -296,6 +311,9 @@ impl Clip {
                 offset_x: keyed.offset_x + pose.dx,
                 offset_y: keyed.offset_y + pose.dy,
                 rotation: keyed.rotation + pose.rotation,
+                rotate_x: keyed.rotate_x,
+                rotate_y: keyed.rotate_y,
+                pos_z: keyed.pos_z,
                 stretch_x: keyed.stretch_x * pose.stretch_x.max(0.001),
                 stretch_y: keyed.stretch_y * pose.stretch_y.max(0.001),
             },

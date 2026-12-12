@@ -309,6 +309,12 @@ pub struct Animation {
     pub offset_y: Track,
     /// Added to the clip's rotation, in degrees.
     pub rotation: Track,
+    /// Added to the clip's `rotate_x`, in degrees.
+    pub rotate_x: Track,
+    /// Added to the clip's `rotate_y`, in degrees.
+    pub rotate_y: Track,
+    /// Added to the clip's `pos_z`, in frame heights (see `Transform`).
+    pub pos_z: Track,
     /// A factor on the clip's pull across, `Transform::stretch_x`; 1 is as
     /// placed. A factor like the scale's, because both are sizes.
     pub stretch_x: Track,
@@ -436,6 +442,9 @@ impl Animation {
             && self.offset_x.is_empty()
             && self.offset_y.is_empty()
             && self.rotation.is_empty()
+            && self.rotate_x.is_empty()
+            && self.rotate_y.is_empty()
+            && self.pos_z.is_empty()
             && self.stretch_x.is_empty()
             && self.stretch_y.is_empty()
             && self.opacity.is_empty()
@@ -449,6 +458,9 @@ impl Animation {
             offset_x: base.offset_x + self.offset_x.value_at(x, 0.0),
             offset_y: base.offset_y + self.offset_y.value_at(x, 0.0),
             rotation: base.rotation + self.rotation.value_at(x, 0.0),
+            rotate_x: base.rotate_x + self.rotate_x.value_at(x, 0.0),
+            rotate_y: base.rotate_y + self.rotate_y.value_at(x, 0.0),
+            pos_z: base.pos_z + self.pos_z.value_at(x, 0.0),
             stretch_x: (base.stretch_x * self.stretch_x.value_at(x, 1.0)).max(0.001),
             stretch_y: (base.stretch_y * self.stretch_y.value_at(x, 1.0)).max(0.001),
         }
@@ -497,6 +509,21 @@ mod tests {
         }
         assert!(Track::default().slice(0.0, 0.5).is_empty());
         assert_eq!(track.slice(0.5, 0.5).value_at(0.3, 0.0), 10.0);
+    }
+
+    #[test]
+    fn transform_at_carries_3d_placement() {
+        let base = Transform { rotate_x: 10.0, rotate_y: -20.0, pos_z: 0.25, ..Transform::IDENTITY };
+        let anim = Animation {
+            rotate_x: Track::new(vec![key(0.0, 0.0, Ease::LINEAR), key(1.0, 30.0, Ease::LINEAR)]),
+            pos_z: Track::new(vec![key(0.0, 0.0, Ease::LINEAR), key(1.0, -0.5, Ease::LINEAR)]),
+            ..Animation::default()
+        };
+        let mid = anim.transform_at(base, 0.5);
+        assert!((mid.rotate_x - 25.0).abs() < 1e-9);
+        assert!((mid.rotate_y + 20.0).abs() < 1e-9);
+        assert!((mid.pos_z - 0.0).abs() < 1e-9);
+        assert!(!anim.is_empty());
     }
 
     fn key(at: f64, value: f64, ease: Ease) -> Key {
@@ -578,6 +605,9 @@ mod tests {
             offset_x: 0.1,
             offset_y: -0.2,
             rotation: 10.0,
+            rotate_x: 0.0,
+            rotate_y: 0.0,
+            pos_z: 0.0,
             stretch_x: 0.5,
             stretch_y: 0.8,
         };

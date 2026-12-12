@@ -259,6 +259,15 @@ pub struct ExportClip {
     /// Clockwise rotation in degrees.
     #[serde(default)]
     pub rotation: f64,
+    /// Tilt about the horizontal axis, degrees (3D placement).
+    #[serde(default)]
+    pub rotate_x: f64,
+    /// Turn about the vertical axis, degrees (3D placement).
+    #[serde(default)]
+    pub rotate_y: f64,
+    /// Depth toward the viewer, in frame heights.
+    #[serde(default)]
+    pub pos_z: f64,
     /// Multipliers on the fitted width and height beyond `scale`, for a
     /// picture pulled along one axis; 1 keeps the aspect.
     #[serde(default = "unity")]
@@ -459,6 +468,9 @@ impl ExportClip {
             offset_x: 0.0,
             offset_y: 0.0,
             rotation: 0.0,
+            rotate_x: 0.0,
+            rotate_y: 0.0,
+            pos_z: 0.0,
             stretch_x: 1.0,
             stretch_y: 1.0,
             opacity: 1.0,

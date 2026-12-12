@@ -438,7 +438,7 @@ impl PlannedLayer {
             return false;
         }
         let geometry = self.geometry(source, width, height);
-        if geometry.rotation != 0.0 {
+        if geometry.rotation != 0.0 || geometry.is_3d() {
             return false;
         }
         let half = (
@@ -624,6 +624,18 @@ pub struct Geometry {
     pub scale: (f32, f32),
     /// Clockwise rotation about the centre, radians.
     pub rotation: f32,
+    /// Tilt about the horizontal axis through the centre, radians:
+    /// positive tilts the top away from the viewer.
+    pub rotate_x: f32,
+    /// Turn about the vertical axis through the centre, radians:
+    /// positive turns the right edge away from the viewer.
+    pub rotate_y: f32,
+    /// Depth of the centre toward the viewer, in frame heights:
+    /// plus nearer (larger by perspective), minus farther.
+    pub pos_z: f32,
+    /// The output frame's height in pixels, for the perspective focal
+    /// length the 3D placement is projected with.
+    pub frame_h: u32,
 }
 
 impl Geometry {
@@ -673,7 +685,48 @@ impl Geometry {
             centre,
             scale,
             rotation: transform.rotation.to_radians() as f32,
+            rotate_x: transform.rotate_x.to_radians() as f32,
+            rotate_y: transform.rotate_y.to_radians() as f32,
+            pos_z: transform.pos_z as f32,
+            frame_h: height,
         }
+    }
+
+    /// The four corners of the picture plane in output pixels, in
+    /// order top-left, top-right, bottom-right, bottom-left, after the
+    /// full 3D placement: yaw (rotate_y), then pitch (rotate_x), then
+    /// the in-plane turn, then perspective from a focal length of
+    /// `frame_h / (2 tan(22.5°))` (a 45° vertical field of view) about
+    /// the picture's centre depth. With no 3D rotation or depth this
+    /// is exactly the old 2D placement.
+    pub fn corners3d(&self) -> [(f32, f32); 4] {
+        let focal = self.frame_h as f32 * 1.207_106_8;
+        let z0 = self.pos_z * self.frame_h as f32;
+        let (sin_z, cos_z) = self.rotation.sin_cos();
+        let (sin_x, cos_x) = self.rotate_x.sin_cos();
+        let (sin_y, cos_y) = self.rotate_y.sin_cos();
+        let hw = self.fitted.0 as f32 * self.scale.0 / 2.0;
+        let hh = self.fitted.1 as f32 * self.scale.1 / 2.0;
+        let mut out = [(0.0f32, 0.0f32); 4];
+        for (i, (sx, sy)) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].iter().enumerate() {
+            let dx = sx * hw;
+            let dy = sy * hh;
+            let x1 = dx * cos_y;
+            let z1 = -dx * sin_y;
+            let y2 = dy * cos_x - z1 * sin_x;
+            let z2 = dy * sin_x + z1 * cos_x;
+            let rx = x1 * cos_z - y2 * sin_z;
+            let ry = x1 * sin_z + y2 * cos_z;
+            let denom = (focal - (z2 + z0)).max(focal * 0.05);
+            let f = focal / denom;
+            out[i] = (self.centre.0 + rx * f, self.centre.1 + ry * f);
+        }
+        out
+    }
+
+    /// True when the picture is placed in 3D (tilted, yawed or off-plane).
+    pub fn is_3d(&self) -> bool {
+        self.rotate_x != 0.0 || self.rotate_y != 0.0 || self.pos_z != 0.0
     }
 
     /// The geometry once the picture has been made at its fitted size:
@@ -969,6 +1022,34 @@ mod tests {
 
     fn seconds(value: i64) -> Rational {
         Rational::from_int(value)
+    }
+
+    #[test]
+    fn corners3d_yaw_shrinks_width_and_depth_scales() {
+        let base = Geometry {
+            source_rect: [0.0, 0.0, 100.0, 100.0],
+            source_size: (100, 100),
+            warp: Warp::NONE,
+            fitted: (100, 100),
+            centre: (200.0, 200.0),
+            scale: (1.0, 1.0),
+            rotation: 0.0,
+            rotate_x: 0.0,
+            rotate_y: 0.0,
+            pos_z: 0.0,
+            frame_h: 400,
+        };
+        let flat = base.corners3d();
+        assert!((flat[1].0 - flat[0].0 - 100.0).abs() < 0.01, "flat width kept: {flat:?}");
+        let yawed = Geometry { rotate_y: std::f32::consts::FRAC_PI_3, ..base };
+        let yw = yawed.corners3d();
+        let ywidth = yw[1].0 - yw[0].0;
+        assert!(ywidth < 60.0, "60deg yaw compresses width: {ywidth}");
+        let near = Geometry { pos_z: 0.5, ..base };
+        let nw = near.corners3d();
+        let nwidth = nw[1].0 - nw[0].0;
+        assert!(nwidth > 130.0, "pos_z toward viewer enlarges by perspective: {nwidth}");
+        assert!(near.is_3d() && !base.is_3d());
     }
 
     #[test]

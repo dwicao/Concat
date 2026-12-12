@@ -421,6 +421,10 @@ fn blend_transformed(
     flip_v: bool,
     weigh: &Weighing<'_>,
 ) {
+    if geometry.is_3d() {
+        blend_transformed_3d(band, picture, geometry, flip_h, flip_v, weigh);
+        return;
+    }
     let (scale_x, scale_y) = geometry.scale;
     let (sin, cos) = geometry.rotation.sin_cos();
     let (fitted_w, fitted_h) = (geometry.fitted.0 as f32, geometry.fitted.1 as f32);
@@ -462,6 +466,114 @@ fn blend_transformed(
             weigh.blend_into(&mut band.pixels[at..at + BYTES_PER_PIXEL], sample, u, v);
         }
     }
+}
+
+/// The 3D placement drawn by inverse mapping through the homography
+/// the four projected corners define: the same forward form the GPU
+/// quad uses (`Geometry::corners3d`), inverted per pixel.
+fn blend_transformed_3d(
+    band: &mut Band<'_>,
+    picture: &Frame,
+    geometry: &Geometry,
+    flip_h: bool,
+    flip_v: bool,
+    weigh: &Weighing<'_>,
+) {
+    let (fw, fh) = (geometry.fitted.0 as f64, geometry.fitted.1 as f64);
+    let dst = geometry.corners3d();
+    let src = [(0.0, 0.0), (fw, 0.0), (fw, fh), (0.0, fh)];
+    let Some(inv) = invert3(homography(src, dst)) else { return };
+    let x_from = dst.iter().map(|c| c.0).fold(f32::INFINITY, f32::min).floor().max(0.0) as u32;
+    let y_from = dst.iter().map(|c| c.1).fold(f32::INFINITY, f32::min).floor().max(band.top as f32) as u32;
+    let x_to = dst.iter().map(|c| c.0).fold(f32::NEG_INFINITY, f32::max).ceil().min(band.width as f32) as u32;
+    let y_to = dst.iter().map(|c| c.1).fold(f32::NEG_INFINITY, f32::max).ceil().min((band.top + band.rows) as f32) as u32;
+    if x_from >= x_to || y_from >= y_to {
+        return;
+    }
+    let dst_stride = band.width as usize * BYTES_PER_PIXEL;
+    for y in y_from..y_to {
+        let row = (y - band.top) as usize * dst_stride;
+        for x in x_from..x_to {
+            let dx = x as f64 + 0.5;
+            let dy = y as f64 + 0.5;
+            let pz = inv[2][0] * dx + inv[2][1] * dy + inv[2][2];
+            if pz.abs() < 1e-9 {
+                continue;
+            }
+            let px = (inv[0][0] * dx + inv[0][1] * dy + inv[0][2]) / pz;
+            let py = (inv[1][0] * dx + inv[1][1] * dy + inv[1][2]) / pz;
+            if px < 0.0 || py < 0.0 || px > fw || py > fh {
+                continue;
+            }
+            let (u, v) = (px / fw, py / fh);
+            let (sx, sy) = geometry.source_of(u as f32, v as f32, flip_h, flip_v);
+            let sample = sample_bilinear(picture, sx, sy);
+            let at = row + x as usize * BYTES_PER_PIXEL;
+            weigh.blend_into(&mut band.pixels[at..at + BYTES_PER_PIXEL], sample, u as f32, v as f32);
+        }
+    }
+}
+
+/// The homography (h33 = 1) taking `from` points to `to` points,
+/// solved by Gaussian elimination on the 8 DLT equations.
+fn homography(from: [(f64, f64); 4], to: [(f32, f32); 4]) -> [[f64; 3]; 3] {
+    let mut a = [[0.0f64; 9]; 8];
+    for i in 0..4 {
+        let (x, y) = from[i];
+        let (x2, y2) = (to[i].0 as f64, to[i].1 as f64);
+        a[2 * i] = [-x, -y, -1.0, 0.0, 0.0, 0.0, x2 * x, x2 * y, -x2];
+        a[2 * i + 1] = [0.0, 0.0, 0.0, -x, -y, -1.0, y2 * x, y2 * y, -y2];
+    }
+    for col in 0..8 {
+        let piv = (col..8).max_by(|&p, &q| a[p][col].abs().partial_cmp(&a[q][col].abs()).unwrap_or(std::cmp::Ordering::Equal)).unwrap_or(col);
+        if a[piv][col].abs() < 1e-12 {
+            continue;
+        }
+        a.swap(col, piv);
+        let d = a[col][col];
+        for j in col..9 {
+            a[col][j] /= d;
+        }
+        for r in 0..8 {
+            if r != col && a[r][col] != 0.0 {
+                let f = a[r][col];
+                for j in col..9 {
+                    a[r][j] -= f * a[col][j];
+                }
+            }
+        }
+    }
+    [
+        [a[0][8], a[1][8], a[2][8]],
+        [a[3][8], a[4][8], a[5][8]],
+        [a[6][8], a[7][8], 1.0],
+    ]
+}
+
+fn invert3(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
+    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let mut inv = [[0.0; 3]; 3];
+    inv[0] = [
+        (m[1][1] * m[2][2] - m[1][2] * m[2][1]) / det,
+        (m[0][2] * m[2][1] - m[0][1] * m[2][2]) / det,
+        (m[0][1] * m[1][2] - m[0][2] * m[1][1]) / det,
+    ];
+    inv[1] = [
+        (m[1][2] * m[2][0] - m[1][0] * m[2][2]) / det,
+        (m[0][0] * m[2][2] - m[0][2] * m[2][0]) / det,
+        (m[0][2] * m[1][0] - m[0][0] * m[1][2]) / det,
+    ];
+    inv[2] = [
+        (m[1][0] * m[2][1] - m[1][1] * m[2][0]) / det,
+        (m[0][1] * m[2][0] - m[0][0] * m[2][1]) / det,
+        (m[0][0] * m[1][1] - m[0][1] * m[1][0]) / det,
+    ];
+    Some(inv)
 }
 
 /// Works out the visible span along one axis when a layer of `source` pixels is

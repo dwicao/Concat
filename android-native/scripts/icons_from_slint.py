@@ -33,7 +33,6 @@ TARGET = (
     / "app"
     / "concat"
     / "editor"
-    / "spike"
     / "ui"
     / "icons"
     / "ConcatIcons.kt"

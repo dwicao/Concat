@@ -116,6 +116,12 @@ data class Clip(
     val offsetY: Double = 0.0,
     /** Clockwise degrees about the picture's centre. */
     val rotation: Double = 0.0,
+    /** Tilt about the horizontal axis, degrees (3D placement). */
+    val rotateX: Double = 0.0,
+    /** Turn about the vertical axis, degrees (3D placement). */
+    val rotateY: Double = 0.0,
+    /** Depth toward the viewer, in frame heights (3D placement). */
+    val posZ: Double = 0.0,
     val opacity: Double = 1.0,
     val muted: Boolean = false,
     val flipH: Boolean = false,
@@ -234,6 +240,9 @@ data class ProjectView(
                         offsetX = it.optDouble("offsetX", 0.0).takeIf { v -> !v.isNaN() } ?: 0.0,
                         offsetY = it.optDouble("offsetY", 0.0).takeIf { v -> !v.isNaN() } ?: 0.0,
                         rotation = it.optDouble("rotation", 0.0).takeIf { v -> !v.isNaN() } ?: 0.0,
+                        rotateX = it.optDouble("rotateX", 0.0).takeIf { v -> !v.isNaN() } ?: 0.0,
+                        rotateY = it.optDouble("rotateY", 0.0).takeIf { v -> !v.isNaN() } ?: 0.0,
+                        posZ = it.optDouble("posZ", 0.0).takeIf { v -> !v.isNaN() } ?: 0.0,
                         opacity = it.optDouble("opacity", 1.0).takeIf { v -> !v.isNaN() } ?: 1.0,
                         muted = it.optBoolean("muted"),
                         flipH = it.optBoolean("flipH"),

@@ -322,6 +322,12 @@ pub enum KeyProperty {
     OffsetY,
     /// Its turn.
     Rotation,
+    /// Tilt about the horizontal axis (3D).
+    RotateX,
+    /// Turn about the vertical axis (3D).
+    RotateY,
+    /// Depth toward the viewer (3D).
+    PosZ,
     /// Its width beyond its scale.
     StretchX,
     /// Its height beyond its scale.
@@ -339,6 +345,9 @@ impl KeyProperty {
             KeyProperty::OffsetX => doc::KeyProperty::OffsetX,
             KeyProperty::OffsetY => doc::KeyProperty::OffsetY,
             KeyProperty::Rotation => doc::KeyProperty::Rotation,
+            KeyProperty::RotateX => doc::KeyProperty::RotateX,
+            KeyProperty::RotateY => doc::KeyProperty::RotateY,
+            KeyProperty::PosZ => doc::KeyProperty::PosZ,
             KeyProperty::StretchX => doc::KeyProperty::StretchX,
             KeyProperty::StretchY => doc::KeyProperty::StretchY,
             KeyProperty::Opacity => doc::KeyProperty::Opacity,
@@ -2130,6 +2139,12 @@ pub enum Command {
         #[serde(default)]
         rotation: Option<f64>,
         #[serde(default)]
+        rotate_x: Option<f64>,
+        #[serde(default)]
+        rotate_y: Option<f64>,
+        #[serde(default)]
+        pos_z: Option<f64>,
+        #[serde(default)]
         scale: Option<f64>,
         #[serde(default)]
         stretch_x: Option<f64>,
@@ -3066,6 +3081,9 @@ pub fn to_doc(model: &Model, command: &Command) -> Result<doc::Command, String> 
             offset_x,
             offset_y,
             rotation,
+            rotate_x,
+            rotate_y,
+            pos_z,
             scale,
             stretch_x,
             stretch_y,
@@ -3076,6 +3094,9 @@ pub fn to_doc(model: &Model, command: &Command) -> Result<doc::Command, String> 
                 offset_x: f(offset_x, "offsetX")?,
                 offset_y: f(offset_y, "offsetY")?,
                 rotation: f(rotation, "rotation")?,
+                rotate_x: f(rotate_x, "rotateX")?,
+                rotate_y: f(rotate_y, "rotateY")?,
+                pos_z: f(pos_z, "posZ")?,
                 scale: f(scale, "scale")?,
                 stretch_x: f(stretch_x, "stretchX")?,
                 stretch_y: f(stretch_y, "stretchY")?,

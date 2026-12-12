@@ -547,8 +547,9 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
      * at the end of the gesture. Scale over the fitted size, offsets as
      * fractions of the frame, clockwise degrees.
      */
-    fun setTransform(clipId: String, scale: Double, offsetX: Double, offsetY: Double, rotation: Double) {
-        change(t(R.string.phoneEditor_move)) { apply(Commands.setClipTransform(clipId, scale, offsetX, offsetY, rotation)) }
+    fun setTransform(clipId: String, scale: Double, offsetX: Double, offsetY: Double, rotation: Double,
+                     rotateX: Double = 0.0, rotateY: Double = 0.0, posZ: Double = 0.0) {
+        change(t(R.string.phoneEditor_move)) { apply(Commands.setClipTransform(clipId, scale, offsetX, offsetY, rotation, rotateX, rotateY, posZ)) }
     }
 
     fun resetTransform() {

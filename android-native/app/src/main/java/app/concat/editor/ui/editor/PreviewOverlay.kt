@@ -48,10 +48,11 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** A picture's placement as concat-doc keeps it: scale, offsets as fractions of the frame, clockwise degrees. */
-data class Placement(val scale: Double, val offsetX: Double, val offsetY: Double, val rotation: Double) {
+/** A picture's placement as concat-doc keeps it: scale, offsets as fractions of the frame, clockwise degrees, plus 3D tilt/yaw/depth. */
+data class Placement(val scale: Double, val offsetX: Double, val offsetY: Double, val rotation: Double,
+                     val rotateX: Double = 0.0, val rotateY: Double = 0.0, val posZ: Double = 0.0) {
     companion object {
-        fun of(clip: Clip) = Placement(clip.scale, clip.offsetX, clip.offsetY, clip.rotation)
+        fun of(clip: Clip) = Placement(clip.scale, clip.offsetX, clip.offsetY, clip.rotation, clip.rotateX, clip.rotateY, clip.posZ)
     }
 }
 
@@ -61,7 +62,8 @@ data class Placement(val scale: Double, val offsetX: Double, val offsetY: Double
  * about; it is the box's centre but for a title aligned to an edge, whose
  * block the painter lays beside its position.
  */
-private class Box(val centre: Offset, val width: Float, val height: Float, val degrees: Float, val anchor: Offset = centre) {
+private class Box(val centre: Offset, val width: Float, val height: Float, val degrees: Float, val anchor: Offset = centre,
+                val rotateX: Float = 0f, val rotateY: Float = 0f, val posZ: Float = 0f, val frameH: Float = 0f) {
     fun contains(point: Offset, slack: Float = 0f): Boolean {
         val local = unrotate(point)
         return abs(local.x) <= width / 2 + slack && abs(local.y) <= height / 2 + slack
@@ -78,7 +80,23 @@ private class Box(val centre: Offset, val width: Float, val height: Float, val d
         val r = degrees * PI.toFloat() / 180f
         val x = sx * width / 2
         val y = sy * height / 2
-        return centre + Offset(x * cos(r) - y * sin(r), x * sin(r) + y * cos(r))
+        if (rotateX == 0f && rotateY == 0f && posZ == 0f) {
+            return centre + Offset(x * cos(r) - y * sin(r), x * sin(r) + y * cos(r))
+        }
+        // The engine's 3D placement (Geometry::corners3d): yaw, pitch,
+        // in-plane turn, then perspective from a 45-degree vertical FOV.
+        val ry = rotateY * PI.toFloat() / 180f
+        val rx = rotateX * PI.toFloat() / 180f
+        val x1 = x * cos(ry)
+        val z1 = -x * sin(ry)
+        val y2 = y * cos(rx) - z1 * sin(rx)
+        val z2 = y * sin(rx) + z1 * cos(rx)
+        val focal = frameH * 1.2071068f
+        val denom = (focal - (z2 + posZ * frameH)).coerceAtLeast(focal * 0.05f)
+        val f = focal / denom
+        val xr = x1 * cos(r) - y2 * sin(r)
+        val yr = x1 * sin(r) + y2 * cos(r)
+        return centre + Offset(xr * f, yr * f)
     }
 
     val corners get() = listOf(corner(-1f, -1f), corner(1f, -1f), corner(1f, 1f), corner(-1f, 1f))
@@ -97,6 +115,7 @@ private fun boxOf(view: ProjectView, clip: Clip, placement: Placement, frame: Si
     )
     val scale = placement.scale.toFloat()
     val turn = placement.rotation.toFloat()
+    val rx3 = placement.rotateX.toFloat(); val ry3 = placement.rotateY.toFloat(); val pz3 = placement.posZ.toFloat()
     val painted = bounds[clip.id]?.takeIf { clip.kind == ClipKind.Text || clip.kind == ClipKind.Shape }
     if (painted != null) {
         // The block's offset is canvas pixels: it scales and turns with the clip.
@@ -110,6 +129,7 @@ private fun boxOf(view: ProjectView, clip: Clip, placement: Placement, frame: Si
             (painted.height * frame.height).toFloat() * scale,
             turn,
             anchor = centre,
+            rotateX = rx3, rotateY = ry3, posZ = pz3, frameH = frame.height,
         )
     }
     if (clip.kind == ClipKind.Text) {
@@ -118,17 +138,19 @@ private fun boxOf(view: ProjectView, clip: Clip, placement: Placement, frame: Si
         val lines = (style?.optString("content") ?: clip.name).lines().ifEmpty { listOf("") }
         val longest = lines.maxOf { it.length }.coerceAtLeast(1)
         val pad = font * 0.3f
-        return Box(centre, longest * font * 0.5f + pad * 2, lines.size * font * 1.2f + pad * 2, turn)
+        return Box(centre, longest * font * 0.5f + pad * 2, lines.size * font * 1.2f + pad * 2, turn,
+            rotateX = rx3, rotateY = ry3, posZ = pz3, frameH = frame.height)
     }
     if (clip.kind == ClipKind.Shape) {
         // Until it is painted: a figure's default size, a third of the frame's height.
         val side = 0.35f * frame.height * scale
-        return Box(centre, side, side, turn)
+        return Box(centre, side, side, turn, rotateX = rx3, rotateY = ry3, posZ = pz3, frameH = frame.height)
     }
     val media = view.mediaOf(clip)
     val aspect = if (media != null && media.width > 0 && media.height > 0) media.width.toFloat() / media.height else frame.width / frame.height
     val fitted = if (aspect > frame.width / frame.height) Size(frame.width, frame.width / aspect) else Size(frame.height * aspect, frame.height)
-    return Box(centre, fitted.width * scale, fitted.height * scale, turn)
+    return Box(centre, fitted.width * scale, fitted.height * scale, turn,
+        rotateX = rx3, rotateY = ry3, posZ = pz3, frameH = frame.height)
 }
 
 private enum class Grip { None, Body, Corner }

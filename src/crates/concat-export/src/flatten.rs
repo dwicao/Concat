@@ -224,6 +224,9 @@ fn clip_of(
                 offset_x: base(item, &item.picture.offset_x),
                 offset_y: base(item, &item.picture.offset_y),
                 rotation: base(item, &item.picture.rotation),
+                rotate_x: base(item, &item.picture.rotate_x),
+                rotate_y: base(item, &item.picture.rotate_y),
+                pos_z: base(item, &item.picture.pos_z),
                 stretch_x: base(item, &item.picture.stretch_x),
                 stretch_y: base(item, &item.picture.stretch_y),
                 opacity: base(item, &item.picture.opacity),
@@ -412,11 +415,14 @@ fn base(item: &Item, number: &Animated<f64>) -> f64 {
 /// The keys the engine plays, number by number.
 pub fn keys(item: &Item) -> Vec<ExportKey> {
     let p = &item.picture;
-    let numbers: [(&str, &Animated<f64>); 8] = [
+    let numbers: [(&str, &Animated<f64>); 11] = [
         ("scale", &p.scale),
         ("offsetX", &p.offset_x),
         ("offsetY", &p.offset_y),
         ("rotation", &p.rotation),
+        ("rotateX", &p.rotate_x),
+        ("rotateY", &p.rotate_y),
+        ("posZ", &p.pos_z),
         ("stretchX", &p.stretch_x),
         ("stretchY", &p.stretch_y),
         ("opacity", &p.opacity),

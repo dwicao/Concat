@@ -319,6 +319,12 @@ pub struct Picture {
     pub scale: Animated<f64>,
     /// Clockwise degrees about the picture's centre.
     pub rotation: Animated<f64>,
+    /// Degrees about the horizontal axis: positive tilts the top away.
+    pub rotate_x: Animated<f64>,
+    /// Degrees about the vertical axis: positive turns the right edge away.
+    pub rotate_y: Animated<f64>,
+    /// Depth toward the viewer, in frame heights: plus nearer, minus farther.
+    pub pos_z: Animated<f64>,
     /// A factor on the width beyond the scale; above zero.
     pub stretch_x: Animated<f64>,
     /// The same on the height.
@@ -351,6 +357,9 @@ impl Default for Picture {
             offset_y: Animated::fixed(0.0),
             scale: Animated::fixed(1.0),
             rotation: Animated::fixed(0.0),
+            rotate_x: Animated::fixed(0.0),
+            rotate_y: Animated::fixed(0.0),
+            pos_z: Animated::fixed(0.0),
             stretch_x: Animated::fixed(1.0),
             stretch_y: Animated::fixed(1.0),
             opacity: Animated::fixed(1.0),
