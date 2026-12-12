@@ -473,8 +473,7 @@ fn parse_obj(path: &Path, bytes: &[u8]) -> Result<Mesh, String> {
                         {
                             mats.insert(
                                 name.clone(),
-                                [rgb[0], rgb[1], rgb[2]]
-                                    .map(|c| (c.clamp(0.0, 1.0) * 255.0) as u8),
+                                [rgb[0], rgb[1], rgb[2]].map(|c| (c.clamp(0.0, 1.0) * 255.0) as u8),
                             );
                         }
                     }
@@ -694,9 +693,10 @@ fn parse_stl(bytes: &[u8]) -> Result<Mesh, String> {
                     t[1].parse::<f32>(),
                     t[2].parse::<f32>(),
                     t[3].parse::<f32>(),
-                ) {
-                    verts.push([x, y, z]);
-                }
+                )
+            {
+                verts.push([x, y, z]);
+            }
         }
         for t in verts.chunks_exact(3) {
             mesh.push_tri(t[0], t[1], t[2], [150, 150, 150]);
@@ -1062,17 +1062,18 @@ fn parse_fbx(bytes: &[u8]) -> Result<Mesh, String> {
                         p.props.get(4),
                         p.props.get(5),
                         p.props.get(6),
-                    ) {
-                        if k == "Diffuse" {
-                            col = [
-                                (*r).clamp(0.0, 1.0),
-                                (*g).clamp(0.0, 1.0),
-                                (*b).clamp(0.0, 1.0),
-                            ]
-                            .map(|v| (v * 255.0) as u8);
-                        }
+                    )
+                {
+                    if k == "Diffuse" {
+                        col = [
+                            (*r).clamp(0.0, 1.0),
+                            (*g).clamp(0.0, 1.0),
+                            (*b).clamp(0.0, 1.0),
+                        ]
+                        .map(|v| (v * 255.0) as u8);
                     }
                 }
+            }
         }
         mats.insert(id, col);
     }
@@ -1099,11 +1100,11 @@ fn parse_fbx(bytes: &[u8]) -> Result<Mesh, String> {
                     && map == "ByPolygon"
                     && poly_i < midx.len()
                 {
-                        let key = midx[poly_i] as i64;
-                        let keys: Vec<i64> = mats.keys().copied().collect();
-                        if let Some(c) = keys.get(key as usize).and_then(|k| mats.get(k)) {
-                            return *c;
-                        }
+                    let key = midx[poly_i] as i64;
+                    let keys: Vec<i64> = mats.keys().copied().collect();
+                    if let Some(c) = keys.get(key as usize).and_then(|k| mats.get(k)) {
+                        return *c;
+                    }
                 }
             }
             [150, 150, 150]
