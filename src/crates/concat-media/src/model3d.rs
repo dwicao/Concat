@@ -1063,15 +1063,14 @@ fn parse_fbx(bytes: &[u8]) -> Result<Mesh, String> {
                         p.props.get(5),
                         p.props.get(6),
                     )
+                    && k == "Diffuse"
                 {
-                    if k == "Diffuse" {
-                        col = [
-                            (*r).clamp(0.0, 1.0),
-                            (*g).clamp(0.0, 1.0),
-                            (*b).clamp(0.0, 1.0),
-                        ]
-                        .map(|v| (v * 255.0) as u8);
-                    }
+                    col = [
+                        (*r).clamp(0.0, 1.0),
+                        (*g).clamp(0.0, 1.0),
+                        (*b).clamp(0.0, 1.0),
+                    ]
+                    .map(|v| (v * 255.0) as u8);
                 }
             }
         }
