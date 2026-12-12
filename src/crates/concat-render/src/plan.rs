@@ -708,7 +708,10 @@ impl Geometry {
         let hw = self.fitted.0 as f32 * self.scale.0 / 2.0;
         let hh = self.fitted.1 as f32 * self.scale.1 / 2.0;
         let mut out = [(0.0f32, 0.0f32); 4];
-        for (i, (sx, sy)) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].iter().enumerate() {
+        for (i, (sx, sy)) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .iter()
+            .enumerate()
+        {
             let dx = sx * hw;
             let dy = sy * hh;
             let x1 = dx * cos_y;
@@ -1040,15 +1043,24 @@ mod tests {
             frame_h: 400,
         };
         let flat = base.corners3d();
-        assert!((flat[1].0 - flat[0].0 - 100.0).abs() < 0.01, "flat width kept: {flat:?}");
-        let yawed = Geometry { rotate_y: std::f32::consts::FRAC_PI_3, ..base };
+        assert!(
+            (flat[1].0 - flat[0].0 - 100.0).abs() < 0.01,
+            "flat width kept: {flat:?}"
+        );
+        let yawed = Geometry {
+            rotate_y: std::f32::consts::FRAC_PI_3,
+            ..base
+        };
         let yw = yawed.corners3d();
         let ywidth = yw[1].0 - yw[0].0;
         assert!(ywidth < 60.0, "60deg yaw compresses width: {ywidth}");
         let near = Geometry { pos_z: 0.5, ..base };
         let nw = near.corners3d();
         let nwidth = nw[1].0 - nw[0].0;
-        assert!(nwidth > 130.0, "pos_z toward viewer enlarges by perspective: {nwidth}");
+        assert!(
+            nwidth > 130.0,
+            "pos_z toward viewer enlarges by perspective: {nwidth}"
+        );
         assert!(near.is_3d() && !base.is_3d());
     }
 

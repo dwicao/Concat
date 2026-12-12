@@ -108,6 +108,11 @@ pub enum MediaKind {
     Audio,
     /// A still, whose length on a timeline is the editor's choice.
     Image,
+    /// A 3D model (glTF, OBJ, PLY, STL, DAE, USDZ, FBX…): its length
+    /// on a timeline is, like a still's, the editor's choice, and it
+    /// draws as its shaded picture placed in 3D by the clip's turn
+    /// and depth.
+    Model3d,
     /// A kind this build does not know.
     Unknown(Raw),
 }
@@ -117,7 +122,7 @@ impl MediaKind {
     /// build does not know.
     pub fn has_picture(&self) -> Option<bool> {
         match self {
-            MediaKind::Video | MediaKind::Image => Some(true),
+            MediaKind::Video | MediaKind::Image | MediaKind::Model3d => Some(true),
             MediaKind::Audio => Some(false),
             MediaKind::Unknown(_) => None,
         }
@@ -128,7 +133,7 @@ impl MediaKind {
     pub fn can_sound(&self) -> Option<bool> {
         match self {
             MediaKind::Video | MediaKind::Audio => Some(true),
-            MediaKind::Image => Some(false),
+            MediaKind::Image | MediaKind::Model3d => Some(false),
             MediaKind::Unknown(_) => None,
         }
     }

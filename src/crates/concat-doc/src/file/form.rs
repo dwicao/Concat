@@ -466,7 +466,7 @@ macro_rules! names {
     };
 }
 
-names!(MediaKind { Video = "video", Audio = "audio", Image = "image" });
+names!(MediaKind { Video = "video", Audio = "audio", Image = "image", Model3d = "model3d" });
 names!(ColorSpace { Sdr = "sdr", Hlg = "hlg", Pq = "pq" });
 names!(ColorRange { Limited = "limited", Full = "full" });
 names!(BeatMarks { Zoom = "zoom", Every = "every", Second = "second", Bar = "bar" });

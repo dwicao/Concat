@@ -515,7 +515,19 @@ pub(crate) fn animation_of(keys: &[ExportKey]) -> Option<Animation> {
             ease: Ease::new(x1, y1, x2, y2),
         });
     }
-    let [scale, x, y, rotation, wide, tall, opacity, volume, rotate_x, rotate_y, pos_z] = tracks;
+    let [
+        scale,
+        x,
+        y,
+        rotation,
+        wide,
+        tall,
+        opacity,
+        volume,
+        rotate_x,
+        rotate_y,
+        pos_z,
+    ] = tracks;
     let animation = Animation {
         scale: Track::new(scale),
         offset_x: Track::new(x),

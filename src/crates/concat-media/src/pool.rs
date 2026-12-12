@@ -50,7 +50,7 @@ use concat_core::frame::Frame;
 use concat_core::time::{FrameRate, Rational};
 
 use crate::decode::{ColorRange, DecodeOptions, Decoder, FrameSource, SeekableSource};
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::probe;
 
 /// How far ahead of a reader's position a request may be and still be worth
@@ -1164,6 +1164,16 @@ impl ReaderPool {
     /// cached, so a compositor that remembers what it uploaded by the
     /// frame's identity uploads it once.
     pub fn frame(&self, request: &FrameRequest) -> Result<Arc<Frame>> {
+        if crate::model3d::is_model_path(&request.path) {
+            let (w, h) = request.size;
+            return crate::model3d::model_frame(&request.path, w.max(1), h.max(1)).ok_or_else(
+                || Error::Ffi {
+                    operation: "render model3d",
+                    path: request.path.clone(),
+                    detail: "model did not parse".into(),
+                },
+            );
+        }
         let (facts, source_key) = self.locate(request)?;
         let (width, height) = request.size;
         let plain = request.pre.is_none()
@@ -1219,6 +1229,17 @@ impl ReaderPool {
     /// pointer rests is decoded as ever. A still, and a file whose every
     /// frame is a keyframe, are always exact.
     pub fn frame_nearest(&self, request: &FrameRequest) -> Result<Nearest> {
+        if crate::model3d::is_model_path(&request.path) {
+            let (w, h) = request.size;
+            let frame = crate::model3d::model_frame(&request.path, w.max(1), h.max(1)).ok_or_else(
+                || Error::Ffi {
+                    operation: "render model3d",
+                    path: request.path.clone(),
+                    detail: "model did not parse".into(),
+                },
+            )?;
+            return Ok(Nearest { frame, exact: true });
+        }
         let (facts, key) = self.locate(request)?;
         if facts.still || self.sources.lock().is_ok_and(|cache| cache.holds(&key)) {
             return self.serve(request, &facts, key, true);
@@ -1423,6 +1444,15 @@ impl ReaderPool {
         range: Option<ColorRange>,
         deep: bool,
     ) -> Result<Arc<Frame>> {
+        if crate::model3d::is_model_path(path) {
+            return crate::model3d::model_frame(path, width.max(1), height.max(1)).ok_or_else(
+                || Error::Ffi {
+                    operation: "render model3d",
+                    path: path.to_path_buf(),
+                    detail: "model did not parse".into(),
+                },
+            );
+        }
         Self::count(&self.counters.asked);
         let chain = chain.filter(|chain| !chain.trim().is_empty());
         let pre = pre.filter(|pre| !pre.trim().is_empty());

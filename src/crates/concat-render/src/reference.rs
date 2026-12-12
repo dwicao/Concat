@@ -482,11 +482,33 @@ fn blend_transformed_3d(
     let (fw, fh) = (geometry.fitted.0 as f64, geometry.fitted.1 as f64);
     let dst = geometry.corners3d();
     let src = [(0.0, 0.0), (fw, 0.0), (fw, fh), (0.0, fh)];
-    let Some(inv) = invert3(homography(src, dst)) else { return };
-    let x_from = dst.iter().map(|c| c.0).fold(f32::INFINITY, f32::min).floor().max(0.0) as u32;
-    let y_from = dst.iter().map(|c| c.1).fold(f32::INFINITY, f32::min).floor().max(band.top as f32) as u32;
-    let x_to = dst.iter().map(|c| c.0).fold(f32::NEG_INFINITY, f32::max).ceil().min(band.width as f32) as u32;
-    let y_to = dst.iter().map(|c| c.1).fold(f32::NEG_INFINITY, f32::max).ceil().min((band.top + band.rows) as f32) as u32;
+    let Some(inv) = invert3(homography(src, dst)) else {
+        return;
+    };
+    let x_from = dst
+        .iter()
+        .map(|c| c.0)
+        .fold(f32::INFINITY, f32::min)
+        .floor()
+        .max(0.0) as u32;
+    let y_from = dst
+        .iter()
+        .map(|c| c.1)
+        .fold(f32::INFINITY, f32::min)
+        .floor()
+        .max(band.top as f32) as u32;
+    let x_to = dst
+        .iter()
+        .map(|c| c.0)
+        .fold(f32::NEG_INFINITY, f32::max)
+        .ceil()
+        .min(band.width as f32) as u32;
+    let y_to = dst
+        .iter()
+        .map(|c| c.1)
+        .fold(f32::NEG_INFINITY, f32::max)
+        .ceil()
+        .min((band.top + band.rows) as f32) as u32;
     if x_from >= x_to || y_from >= y_to {
         return;
     }
@@ -509,7 +531,12 @@ fn blend_transformed_3d(
             let (sx, sy) = geometry.source_of(u as f32, v as f32, flip_h, flip_v);
             let sample = sample_bilinear(picture, sx, sy);
             let at = row + x as usize * BYTES_PER_PIXEL;
-            weigh.blend_into(&mut band.pixels[at..at + BYTES_PER_PIXEL], sample, u as f32, v as f32);
+            weigh.blend_into(
+                &mut band.pixels[at..at + BYTES_PER_PIXEL],
+                sample,
+                u as f32,
+                v as f32,
+            );
         }
     }
 }
@@ -525,7 +552,14 @@ fn homography(from: [(f64, f64); 4], to: [(f32, f32); 4]) -> [[f64; 3]; 3] {
         a[2 * i + 1] = [0.0, 0.0, 0.0, -x, -y, -1.0, y2 * x, y2 * y, -y2];
     }
     for col in 0..8 {
-        let piv = (col..8).max_by(|&p, &q| a[p][col].abs().partial_cmp(&a[q][col].abs()).unwrap_or(std::cmp::Ordering::Equal)).unwrap_or(col);
+        let piv = (col..8)
+            .max_by(|&p, &q| {
+                a[p][col]
+                    .abs()
+                    .partial_cmp(&a[q][col].abs())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .unwrap_or(col);
         if a[piv][col].abs() < 1e-12 {
             continue;
         }

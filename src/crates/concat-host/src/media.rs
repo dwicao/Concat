@@ -27,6 +27,8 @@ pub enum FileKind {
     Audio,
     /// One picture.
     Image,
+    /// A 3D model file.
+    Model3d,
 }
 
 impl FileKind {
@@ -36,6 +38,7 @@ impl FileKind {
             FileKind::Video => concat_doc::model::MediaKind::Video,
             FileKind::Audio => concat_doc::model::MediaKind::Audio,
             FileKind::Image => concat_doc::model::MediaKind::Image,
+            FileKind::Model3d => concat_doc::model::MediaKind::Model3d,
         }
     }
 }
@@ -233,6 +236,9 @@ const IMAGE_EXTENSIONS: &[&str] = &[
 /// shows its first frame rather than failing.
 fn classify(info: &concat_media::MediaInfo) -> FileKind {
     use FileKind as MediaKind;
+    if info.model.is_some() {
+        return MediaKind::Model3d;
+    }
     if info.video.is_none() {
         return MediaKind::Audio;
     }

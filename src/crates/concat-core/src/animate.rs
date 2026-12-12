@@ -513,10 +513,21 @@ mod tests {
 
     #[test]
     fn transform_at_carries_3d_placement() {
-        let base = Transform { rotate_x: 10.0, rotate_y: -20.0, pos_z: 0.25, ..Transform::IDENTITY };
+        let base = Transform {
+            rotate_x: 10.0,
+            rotate_y: -20.0,
+            pos_z: 0.25,
+            ..Transform::IDENTITY
+        };
         let anim = Animation {
-            rotate_x: Track::new(vec![key(0.0, 0.0, Ease::LINEAR), key(1.0, 30.0, Ease::LINEAR)]),
-            pos_z: Track::new(vec![key(0.0, 0.0, Ease::LINEAR), key(1.0, -0.5, Ease::LINEAR)]),
+            rotate_x: Track::new(vec![
+                key(0.0, 0.0, Ease::LINEAR),
+                key(1.0, 30.0, Ease::LINEAR),
+            ]),
+            pos_z: Track::new(vec![
+                key(0.0, 0.0, Ease::LINEAR),
+                key(1.0, -0.5, Ease::LINEAR),
+            ]),
             ..Animation::default()
         };
         let mid = anim.transform_at(base, 0.5);

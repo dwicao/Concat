@@ -94,6 +94,17 @@ pub struct MediaInfo {
     pub audio: Option<AudioStream>,
     /// Every audio stream, in file order. Empty for a file without sound.
     pub audio_streams: Vec<AudioStream>,
+    /// The model, when the file is a 3D model (see `model3d`).
+    pub model: Option<ModelInfo>,
+}
+
+/// What a 3D model file holds, for the bin's summary.
+#[derive(Clone, Debug)]
+pub struct ModelInfo {
+    /// Triangle count across all meshes.
+    pub triangles: usize,
+    /// Bounds size in model units (x, y, z).
+    pub size: [f64; 3],
 }
 
 impl MediaInfo {
@@ -107,8 +118,27 @@ impl MediaInfo {
 
 /// Opens the file and summarises what it found.
 pub fn probe(path: impl AsRef<Path>) -> Result<MediaInfo> {
-    ffi::init();
     let path = path.as_ref();
+    // A 3D model is probed as its geometry, not through libavformat.
+    if crate::model3d::is_model_path(path) {
+        let mesh = crate::model3d::parse_model(path).map_err(|detail| Error::Ffi {
+            operation: "probe model3d",
+            path: path.to_path_buf(),
+            detail,
+        })?;
+        return Ok(MediaInfo {
+            path: path.to_path_buf(),
+            duration: None,
+            video: None,
+            audio: None,
+            audio_streams: Vec::new(),
+            model: Some(ModelInfo {
+                triangles: mesh.triangle_count(),
+                size: mesh.size(),
+            }),
+        });
+    }
+    ffi::init();
     // An SVG is probed as its drawing, and described as itself; see svg.rs.
     let drawn = crate::svg::readable(path)?;
     let input = ffmpeg::format::input(&drawn).map_err(|error| ffi::fail("open", path, error))?;
@@ -154,6 +184,7 @@ pub fn probe(path: impl AsRef<Path>) -> Result<MediaInfo> {
         video,
         audio,
         audio_streams,
+        model: None,
     })
 }
 
