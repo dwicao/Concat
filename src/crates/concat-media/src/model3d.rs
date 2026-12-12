@@ -63,9 +63,14 @@ impl Mesh {
             u[0] * v[1] - u[1] * v[0],
         ];
         for p in [a, b, c] {
-            for i in 0..3 {
-                self.bounds_min[i] = self.bounds_min[i].min(p[i]);
-                self.bounds_max[i] = self.bounds_max[i].max(p[i]);
+            for ((mn, mx), pv) in self
+                .bounds_min
+                .iter_mut()
+                .zip(self.bounds_max.iter_mut())
+                .zip(p.iter())
+            {
+                *mn = mn.min(*pv);
+                *mx = mx.max(*pv);
             }
         }
         self.tris.push((a, b, c, col, n));
@@ -197,17 +202,17 @@ fn parse_gltf(root: &serde_json::Value, read_buffer: &BufferSource) -> Result<Me
         for i in 0..count {
             let at = start + i * stride;
             let mut vals = [0f32; 4];
-            for c in 0..ncomp {
+            for (c, slot) in vals.iter_mut().enumerate().take(ncomp) {
                 let o = at + c * fmt_size;
                 if o + fmt_size > buf.len() {
-                    vals[c] = 0.0;
+                    *slot = 0.0;
                     continue;
                 }
                 let norm = acc
                     .get("normalized")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false);
-                vals[c] = match ctype {
+                *slot = match ctype {
                     5120 => buf[o] as i8 as f32,
                     5121 => buf[o] as f32 / if norm { 255.0 } else { 1.0 },
                     5122 => {
@@ -463,14 +468,14 @@ fn parse_obj(path: &Path, bytes: &[u8]) -> Result<Mesh, String> {
                     Some("newmtl") => cur = it.next().map(str::to_string),
                     Some("Kd") => {
                         let rgb: Vec<f32> = it.filter_map(|v| v.parse().ok()).collect();
-                        if rgb.len() >= 3 {
-                            if let Some(name) = &cur {
-                                mats.insert(
-                                    name.clone(),
-                                    [rgb[0], rgb[1], rgb[2]]
-                                        .map(|c| (c.clamp(0.0, 1.0) * 255.0) as u8),
-                                );
-                            }
+                        if rgb.len() >= 3
+                            && let Some(name) = &cur
+                        {
+                            mats.insert(
+                                name.clone(),
+                                [rgb[0], rgb[1], rgb[2]]
+                                    .map(|c| (c.clamp(0.0, 1.0) * 255.0) as u8),
+                            );
                         }
                     }
                     _ => {}
@@ -491,10 +496,10 @@ fn parse_obj(path: &Path, bytes: &[u8]) -> Result<Mesh, String> {
         let mut it = line.split_whitespace();
         match it.next() {
             Some("usemtl") => {
-                if let Some(name) = it.next() {
-                    if let Some(c) = mats.get(name) {
-                        mat = *c;
-                    }
+                if let Some(name) = it.next()
+                    && let Some(c) = mats.get(name)
+                {
+                    mat = *c;
                 }
             }
             Some("v") => {
@@ -683,15 +688,15 @@ fn parse_stl(bytes: &[u8]) -> Result<Mesh, String> {
         let mut verts: Vec<[f32; 3]> = Vec::new();
         for line in text.lines() {
             let t: Vec<&str> = line.split_whitespace().collect();
-            if t.first() == Some(&"vertex") && t.len() >= 4 {
-                if let (Ok(x), Ok(y), Ok(z)) = (
+            if t.first() == Some(&"vertex")
+                && t.len() >= 4
+                && let (Ok(x), Ok(y), Ok(z)) = (
                     t[1].parse::<f32>(),
                     t[2].parse::<f32>(),
                     t[3].parse::<f32>(),
                 ) {
                     verts.push([x, y, z]);
                 }
-            }
         }
         for t in verts.chunks_exact(3) {
             mesh.push_tri(t[0], t[1], t[2], [150, 150, 150]);
@@ -726,8 +731,7 @@ fn parse_dae(bytes: &[u8]) -> Result<Mesh, String> {
     let text = String::from_utf8_lossy(bytes).to_string();
     let floats = |tag: &str| -> Vec<f32> {
         text.split(&format!("<{tag}"))
-            .skip(1)
-            .next()
+            .nth(1)
             .and_then(|rest| rest.split('>').nth(1))
             .and_then(|inner| inner.split('<').next())
             .map(|inner| {
@@ -1047,14 +1051,14 @@ fn parse_fbx(bytes: &[u8]) -> Result<Mesh, String> {
         let mut col = [150u8, 150, 150];
         if let Some(props) = fbx_child(m, "Properties70") {
             for p in &props.children {
-                if p.name == "P" {
-                    if let (
+                if p.name == "P"
+                    && let (
                         Some(FbxProp::S(k)),
                         Some(FbxProp::F(r)),
                         Some(FbxProp::F(g)),
                         Some(FbxProp::F(b)),
                     ) = (
-                        p.props.get(0),
+                        p.props.first(),
                         p.props.get(4),
                         p.props.get(5),
                         p.props.get(6),
@@ -1069,7 +1073,6 @@ fn parse_fbx(bytes: &[u8]) -> Result<Mesh, String> {
                         }
                     }
                 }
-            }
         }
         mats.insert(id, col);
     }
@@ -1092,14 +1095,15 @@ fn parse_fbx(bytes: &[u8]) -> Result<Mesh, String> {
                 let indices = fbx_child(lem, "Materials").and_then(|n| n.props.first());
                 let mapping =
                     fbx_child(lem, "MappingInformationType").and_then(|n| n.props.first());
-                if let (Some(FbxProp::IArr(midx)), Some(FbxProp::S(map))) = (indices, mapping) {
-                    if map == "ByPolygon" && poly_i < midx.len() {
+                if let (Some(FbxProp::IArr(midx)), Some(FbxProp::S(map))) = (indices, mapping)
+                    && map == "ByPolygon"
+                    && poly_i < midx.len()
+                {
                         let key = midx[poly_i] as i64;
                         let keys: Vec<i64> = mats.keys().copied().collect();
                         if let Some(c) = keys.get(key as usize).and_then(|k| mats.get(k)) {
                             return *c;
                         }
-                    }
                 }
             }
             [150, 150, 150]
@@ -1143,6 +1147,9 @@ fn shade(col: [u8; 3], n: [f32; 3]) -> [u8; 3] {
     col.map(|c| (c as f32 * k).clamp(0.0, 255.0) as u8)
 }
 
+/// One projected triangle: three screen corners, view depth, flat colour.
+type ProjTri = ([f32; 2], [f32; 2], [f32; 2], f32, [u8; 3]);
+
 /// Render the model into a transparent frame of `w`x`h`: fitted to the
 /// shorter dimension with margin, centred, canonical three-quarter
 /// view (yaw -35°, pitch -18°), perspective focal for a 45° vertical
@@ -1181,8 +1188,7 @@ pub fn render_model_frame(mesh: &Mesh, w: u32, h: u32) -> Frame {
         let f = focal / depth;
         Some(([x1 * f, -y2 * f], depth))
     };
-    let mut projected: Vec<([f32; 2], [f32; 2], [f32; 2], f32, [u8; 3])> =
-        Vec::with_capacity(mesh.tris.len());
+    let mut projected: Vec<ProjTri> = Vec::with_capacity(mesh.tris.len());
     for (a, b, c, col, n) in &mesh.tris {
         let (Some(pa), Some(pb), Some(pc)) = (project(*a), project(*b), project(*c)) else {
             continue;
