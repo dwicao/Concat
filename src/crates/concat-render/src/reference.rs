@@ -531,14 +531,15 @@ fn homography(from: [(f64, f64); 4], to: [(f32, f32); 4]) -> [[f64; 3]; 3] {
         }
         a.swap(col, piv);
         let d = a[col][col];
-        for j in col..9 {
-            a[col][j] /= d;
+        for v in a[col][col..].iter_mut() {
+            *v /= d;
         }
+        let pivot_row = a[col];
         for r in 0..8 {
             if r != col && a[r][col] != 0.0 {
                 let f = a[r][col];
-                for j in col..9 {
-                    a[r][j] -= f * a[col][j];
+                for (j, v) in a[r][col..].iter_mut().enumerate() {
+                    *v -= f * pivot_row[col + j];
                 }
             }
         }
