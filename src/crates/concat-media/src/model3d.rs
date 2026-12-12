@@ -33,15 +33,20 @@ pub type Tri = ([f32; 3], [f32; 3], [f32; 3], [u8; 3], [f32; 3]);
 /// A parsed model: triangles plus its axis-aligned bounds.
 #[derive(Clone, Debug, Default)]
 pub struct Mesh {
+    /// The triangles, in model space.
     pub tris: Vec<Tri>,
+    /// Lowest corner of the axis-aligned bounds, model units.
     pub bounds_min: [f32; 3],
+    /// Highest corner of the axis-aligned bounds, model units.
     pub bounds_max: [f32; 3],
 }
 
 impl Mesh {
+    /// How many triangles the model holds.
     pub fn triangle_count(&self) -> usize {
         self.tris.len()
     }
+    /// Bounds size in model units (x, y, z).
     pub fn size(&self) -> [f64; 3] {
         [
             (self.bounds_max[0] - self.bounds_min[0]) as f64,
@@ -73,6 +78,9 @@ pub fn parse_model(path: &Path) -> Result<Mesh, String> {
     parse_model_bytes(path, &bytes)
 }
 
+/// Parse a model from memory; `path` supplies the format (by
+/// extension) and the directory sidecar files (MTL, external glTF
+/// buffers) resolve against.
 pub fn parse_model_bytes(path: &Path, bytes: &[u8]) -> Result<Mesh, String> {
     let ext = path
         .extension()
