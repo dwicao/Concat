@@ -2261,6 +2261,9 @@ fn clip_edit_commands(item: ItemId, before: &Item, after: &Item, magnetic: bool)
             offset_x: Some(now.offset_x.value),
             offset_y: Some(now.offset_y.value),
             rotation: Some(now.rotation.value),
+            rotate_x: None,
+            rotate_y: None,
+            pos_z: None,
             stretch_x: Some(now.stretch_x.value),
             stretch_y: Some(now.stretch_y.value),
         });

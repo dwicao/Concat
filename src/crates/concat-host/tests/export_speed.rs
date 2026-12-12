@@ -296,6 +296,9 @@ fn an_ordinary_project_exports_at_speed() {
                 offset_x: None,
                 offset_y: None,
                 rotation: None,
+                rotate_x: None,
+                rotate_y: None,
+                pos_z: None,
                 stretch_x: None,
                 stretch_y: None,
             });

@@ -189,7 +189,7 @@ impl MediaSummary {
                 .unwrap_or_else(|| self.path.clone()),
             kind: self.kind.doc(),
             length: match self.kind {
-                FileKind::Image => None,
+                FileKind::Image | FileKind::Model3d => None,
                 FileKind::Video | FileKind::Audio => self
                     .duration
                     .and_then(concat_doc::Tick::from_display_seconds)
@@ -1143,6 +1143,7 @@ mod tests {
             }),
             audio: None,
             audio_streams: Vec::new(),
+            model: None,
         }
     }
 

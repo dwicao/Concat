@@ -1854,6 +1854,9 @@ fn every_edit_still_exports() {
         offset_x: Some(0.1),
         offset_y: Some(-0.1),
         rotation: Some(30.0),
+        rotate_x: None,
+        rotate_y: None,
+        pos_z: None,
         stretch_x: Some(1.2),
         stretch_y: Some(0.9),
     });

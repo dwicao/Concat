@@ -856,6 +856,9 @@ impl Studio {
                     offset_x: Some(a.offset_x.value),
                     offset_y: Some(a.offset_y.value),
                     rotation: Some(a.rotation.value),
+                    rotate_x: None,
+                    rotate_y: None,
+                    pos_z: None,
                     stretch_x: Some(a.stretch_x.value),
                     stretch_y: Some(a.stretch_y.value),
                 });
