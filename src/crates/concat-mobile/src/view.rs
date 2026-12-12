@@ -177,6 +177,7 @@ fn kind(document: &Model, item: &Item) -> &'static str {
             Some(MediaKind::Video) => "video",
             Some(MediaKind::Audio) => "audio",
             Some(MediaKind::Image) => "image",
+            Some(MediaKind::Model3d) => "model3d",
             Some(MediaKind::Unknown(_)) | None => "unknown",
         },
         Content::Title(_) => "text",
@@ -463,6 +464,7 @@ fn bin_item(id: MediaId, media: &Media) -> Value {
             MediaKind::Video => "video",
             MediaKind::Audio => "audio",
             MediaKind::Image => "image",
+            MediaKind::Model3d => "model3d",
             MediaKind::Unknown(_) => "unknown",
         },
     });
